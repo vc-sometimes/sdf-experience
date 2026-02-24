@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VXLWAV</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&display=swap');
+
+  :root {
+    --green: #33ff88;
+    --green-dim: #1a7a3f;
+    --amber: #ffaa33;
+    --bg: #0a0a0a;
+    --text: rgba(51, 255, 136, 0.6);
+    --text-dim: rgba(51, 255, 136, 0.15);
+    --text-ghost: rgba(51, 255, 136, 0.06);
+    --font: 'JetBrains Mono', monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: var(--font);
+    cursor: crosshair;
+  }
+
+  canvas {
+    display: block;
+    position: fixed;
+    top: 0; left: 0;
+    z-index: 1;
+  }
+
+  /* ── CRT Overlay ── */
+  #crt {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0, 0, 0, 0.08) 2px,
+      rgba(0, 0, 0, 0.08) 4px
+    );
+  }
+
+  #crt::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,0.4) 100%);
+  }
+
+  /* ── HUD ── */
+  #hud {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    padding: 1.8rem 2.2rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .hud-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+
+  .hud-row:last-child { align-items: flex-end; }
+
+  .hud-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .hud-label {
+    font-size: 0.5rem;
+    font-weight: 500;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .hud-value {
+    font-size: 0.65rem;
+    font-weight: 300;
+    letter-spacing: 0.08em;
+    color: var(--text);
+  }
+
+  .hud-title {
+    font-size: 0.6rem;
+    font-weight: 500;
+    letter-spacing: 0.35em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .hud-separator {
+    width: 30px;
+    height: 1px;
+    background: var(--text-ghost);
+    margin: 0.4rem 0;
+  }
+
+  /* ── Log feed ── */
+  #log-feed {
+    position: fixed;
+    bottom: 1.8rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+  }
+
+  .log-line {
+    font-family: var(--font);
+    font-size: 0.48rem;
+    font-weight: 300;
+    letter-spacing: 0.1em;
+    color: var(--text-dim);
+    opacity: 0;
+    animation: logFade 3s ease forwards;
+    white-space: nowrap;
+  }
+
+  @keyframes logFade {
+    0% { opacity: 0; transform: translateY(6px); }
+    15% { opacity: 1; transform: translateY(0); }
+    70% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  /* ── Corner brackets ── */
+  .corner {
+    position: fixed;
+    width: 18px; height: 18px;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .corner-tl { top: 1.2rem; left: 1.2rem; border-top: 1px solid var(--text-ghost); border-left: 1px solid var(--text-ghost); }
+  .corner-tr { top: 1.2rem; right: 1.2rem; border-top: 1px solid var(--text-ghost); border-right: 1px solid var(--text-ghost); }
+  .corner-bl { bottom: 1.2rem; left: 1.2rem; border-bottom: 1px solid var(--text-ghost); border-left: 1px solid var(--text-ghost); }
+  .corner-br { bottom: 1.2rem; right: 1.2rem; border-bottom: 1px solid var(--text-ghost); border-right: 1px solid var(--text-ghost); }
+
+  /* ── Mode selector ── */
+  #modes {
+    position: fixed;
+    top: 50%;
+    right: 2.2rem;
+    transform: translateY(-50%);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 0.8rem;
+    pointer-events: all;
+  }
+
+  .mode-btn {
+    font-family: var(--font);
+    font-size: 0.45rem;
+    font-weight: 400;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    background: none;
+    border: 1px solid var(--text-ghost);
+    padding: 0.35rem 0.7rem;
+    cursor: crosshair;
+    transition: color 0.3s, border-color 0.3s, background 0.3s;
+    text-align: right;
+  }
+
+  .mode-btn:hover {
+    color: var(--text);
+    border-color: var(--text-dim);
+  }
+
+  .mode-btn.active {
+    color: var(--green);
+    border-color: rgba(51,255,136,0.25);
+    background: rgba(51,255,136,0.03);
+  }
+</style>
+</head>
+<body>
+
+<div id="crt"></div>
+
+<div class="corner corner-tl"></div>
+<div class="corner corner-tr"></div>
+<div class="corner corner-bl"></div>
+<div class="corner corner-br"></div>
+
+<div id="hud">
+  <div class="hud-row">
+    <div class="hud-block">
+      <div class="hud-title">vxlwav</div>
+      <div class="hud-separator"></div>
+      <div class="hud-label">Grid</div>
+      <div class="hud-value" id="hud-grid">64 × 64</div>
+    </div>
+    <div class="hud-block" style="text-align:right;">
+      <div class="hud-label">Nodes</div>
+      <div class="hud-value" id="hud-nodes">1,024</div>
+      <div style="height:0.3rem;"></div>
+      <div class="hud-label">FPS</div>
+      <div class="hud-value" id="hud-fps">60</div>
+    </div>
+  </div>
+  <div class="hud-row">
+    <div class="hud-block">
+      <div class="hud-label">Peak</div>
+      <div class="hud-value" id="hud-peak">0.00</div>
+    </div>
+    <div class="hud-block" style="text-align:right;">
+      <div class="hud-label">Cursor</div>
+      <div class="hud-value" id="hud-cursor">-- / --</div>
+    </div>
+  </div>
+</div>
+
+<div id="modes">
+  <button class="mode-btn active" data-mode="0">Noise</button>
+  <button class="mode-btn" data-mode="1">Radial</button>
+  <button class="mode-btn" data-mode="2">Diagonal</button>
+  <button class="mode-btn" data-mode="3">Pulse</button>
+</div>
+
+<div id="log-feed"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════════════════════════
+var GRID = 64;
+var TOTAL = GRID * GRID;
+var CUBE_SIZE = 0.16;
+var GAP = 0.2;
+var MAX_HEIGHT = 3.5;
+var currentMode = 0;
+
+// ═══════════════════════════════════════════════════════════
+//  RENDERER
+// ═══════════════════════════════════════════════════════════
+var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x0a0a0a);
+document.body.prepend(renderer.domElement);
+
+var scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x0a0a0a, 0.035);
+
+// ── Isometric orthographic camera ──
+var aspect = window.innerWidth / window.innerHeight;
+var viewSize = 9;
+var camera = new THREE.OrthographicCamera(
+  -viewSize * aspect, viewSize * aspect,
+  viewSize, -viewSize,
+  -50, 50
+);
+// True isometric angle
+camera.position.set(10, 10, 10);
+camera.lookAt(0, 0, 0);
+
+// ═══════════════════════════════════════════════════════════
+//  INSTANCED MESH
+// ═══════════════════════════════════════════════════════════
+var cubeGeo = new THREE.BoxGeometry(CUBE_SIZE, 1, CUBE_SIZE);
+// Shift geometry so bottom is at y=0 (scales upward)
+cubeGeo.translate(0, 0.5, 0);
+
+var cubeMat = new THREE.MeshLambertMaterial();
+
+var instancedMesh = new THREE.InstancedMesh(cubeGeo, cubeMat, TOTAL);
+scene.add(instancedMesh);
+
+// Lighting for Lambert
+var ambLight = new THREE.AmbientLight(0x224422, 0.6);
+scene.add(ambLight);
+var dirLight = new THREE.DirectionalLight(0xaaffaa, 0.8);
+dirLight.position.set(5, 10, 3);
+scene.add(dirLight);
+
+var tempColor = new THREE.Color();
+
+// Matrix + state storage
+var dummy = new THREE.Object3D();
+var gridOffset = (GRID - 1) * GAP * 0.5;
+var heights = new Float32Array(TOTAL);
+var targetHeights = new Float32Array(TOTAL);
+
+// Init positions (flat)
+for (var i = 0; i < TOTAL; i++) {
+  var gx = i % GRID;
+  var gz = Math.floor(i / GRID);
+  dummy.position.set(gx * GAP - gridOffset, 0, gz * GAP - gridOffset);
+  dummy.scale.set(1, 0.01, 1);
+  dummy.updateMatrix();
+  instancedMesh.setMatrixAt(i, dummy.matrix);
+}
+instancedMesh.instanceMatrix.needsUpdate = true;
+
+// ═══════════════════════════════════════════════════════════
+//  GROUND PLANE (subtle grid)
+// ═══════════════════════════════════════════════════════════
+var groundGeo = new THREE.PlaneGeometry(GRID * GAP + 2, GRID * GAP + 2);
+groundGeo.rotateX(-Math.PI / 2);
+var groundMat = new THREE.MeshBasicMaterial({
+  color: 0x0d0d0d,
+  transparent: true,
+  opacity: 0.5,
+});
+var ground = new THREE.Mesh(groundGeo, groundMat);
+ground.position.y = -0.01;
+scene.add(ground);
+
+// ═══════════════════════════════════════════════════════════
+//  NOISE - Permutation table based (smooth, no jitter)
+// ═══════════════════════════════════════════════════════════
+var perm = new Uint8Array(512);
+(function() {
+  var p = [151,160,137,91,90,15,131,13,201,95,96,53,194,233,7,225,140,36,103,30,
+    69,142,8,99,37,240,21,10,23,190,6,148,247,120,234,75,0,26,197,62,94,252,219,
+    203,117,35,11,32,57,177,33,88,237,149,56,87,174,20,125,136,171,168,68,175,74,
+    165,71,134,139,48,27,166,77,146,158,231,83,111,229,122,60,211,133,230,220,105,
+    92,41,55,46,245,40,244,102,143,54,65,25,63,161,1,216,80,73,209,76,132,187,208,
+    89,18,169,200,196,135,130,116,188,159,86,164,100,109,198,173,186,3,64,52,217,
+    226,250,124,123,5,202,38,147,118,126,255,82,85,212,207,206,59,227,47,16,58,17,
+    182,189,28,42,223,183,170,213,119,248,152,2,44,154,163,70,221,153,101,155,167,
+    43,172,9,129,22,39,253,19,98,108,110,79,113,224,232,178,185,112,104,218,246,97,
+    228,251,34,242,193,238,210,144,12,191,179,162,241,81,51,145,235,249,14,239,107,
+    49,192,214,31,181,199,106,157,184,84,204,176,115,121,50,45,127,4,150,254,138,
+    236,205,93,222,114,67,29,24,72,243,141,128,195,78,66,215,61,156,180];
+  for (var i = 0; i < 256; i++) { perm[i] = p[i]; perm[i + 256] = p[i]; }
+})();
+
+function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function grad(hash, x, y, z) {
+  var h = hash & 15;
+  var u = h < 8 ? x : y;
+  var v = h < 4 ? y : (h === 12 || h === 14 ? x : z);
+  return ((h & 1) === 0 ? u : -u) + ((h & 2) === 0 ? v : -v);
+}
+
+function noise3D(x, y, z) {
+  var X = Math.floor(x) & 255, Y = Math.floor(y) & 255, Z = Math.floor(z) & 255;
+  x -= Math.floor(x); y -= Math.floor(y); z -= Math.floor(z);
+  var u = fade(x), v = fade(y), w = fade(z);
+  var A = perm[X] + Y, AA = perm[A] + Z, AB = perm[A + 1] + Z;
+  var B = perm[X + 1] + Y, BA = perm[B] + Z, BB = perm[B + 1] + Z;
+  return lerp(
+    lerp(lerp(grad(perm[AA], x, y, z), grad(perm[BA], x - 1, y, z), u),
+         lerp(grad(perm[AB], x, y - 1, z), grad(perm[BB], x - 1, y - 1, z), u), v),
+    lerp(lerp(grad(perm[AA + 1], x, y, z - 1), grad(perm[BA + 1], x - 1, y, z - 1), u),
+         lerp(grad(perm[AB + 1], x, y - 1, z - 1), grad(perm[BB + 1], x - 1, y - 1, z - 1), u), v),
+    w
+  );
+}
+
+function hash(x, y, z) {
+  var n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  MOUSE
+// ═══════════════════════════════════════════════════════════
+var mouse = { x: 0.5, y: 0.5, gridX: -1, gridZ: -1, active: false };
+var raycaster = new THREE.Raycaster();
+var plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+document.addEventListener('mousemove', function(e) {
+  mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  mouse.active = true;
+
+  // Raycast to ground
+  raycaster.setFromCamera(new THREE.Vector2(mouse.x, mouse.y), camera);
+  var pt = new THREE.Vector3();
+  raycaster.ray.intersectPlane(plane, pt);
+  if (pt) {
+    mouse.gridX = Math.round((pt.x + gridOffset) / GAP);
+    mouse.gridZ = Math.round((pt.z + gridOffset) / GAP);
+  }
+});
+
+document.addEventListener('mouseleave', function() {
+  mouse.active = false;
+  mouse.gridX = -1;
+  mouse.gridZ = -1;
+});
+
+// Ripple on click
+var clickRipples = [];
+document.addEventListener('click', function() {
+  if (mouse.gridX >= 0 && mouse.gridX < GRID && mouse.gridZ >= 0 && mouse.gridZ < GRID) {
+    clickRipples.push({ x: mouse.gridX, z: mouse.gridZ, time: 0 });
+    addLog('ripple.emit(' + mouse.gridX + ', ' + mouse.gridZ + ')');
+  }
+});
+
+// ═══════════════════════════════════════════════════════════
+//  MODES
+// ═══════════════════════════════════════════════════════════
+var modeBtns = document.querySelectorAll('.mode-btn');
+modeBtns.forEach(function(btn) {
+  btn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    currentMode = parseInt(btn.dataset.mode);
+    modeBtns.forEach(function(b) { b.classList.remove('active'); });
+    btn.classList.add('active');
+    addLog('mode.set("' + btn.textContent.toLowerCase() + '")');
+  });
+});
+
+// ═══════════════════════════════════════════════════════════
+//  HEIGHT CALCULATION
+// ═══════════════════════════════════════════════════════════
+function calcHeight(gx, gz, t) {
+  var nx = gx / GRID;
+  var nz = gz / GRID;
+  var h = 0;
+
+  // Base noise (always present)
+  if (currentMode === 0) {
+    // Layered noise terrain - slow, smooth
+    h += noise3D(nx * 2.5 + t * 0.06, t * 0.04, nz * 2.5) * 0.6;
+    h += noise3D(nx * 5 + t * 0.04, t * 0.03 + 10, nz * 5) * 0.25;
+    h += noise3D(nx * 1.2 + t * 0.03, t * 0.02, nz * 1.2 + t * 0.03) * 0.5;
+    h = (h + 1) * 0.4; // normalize
+  } else if (currentMode === 1) {
+    // Radial waves from center - smooth sine
+    var cx = nx - 0.5, cz = nz - 0.5;
+    var dist = Math.sqrt(cx * cx + cz * cz);
+    h = Math.sin(dist * 10 - t * 1.2) * 0.5 + 0.5;
+    h *= Math.exp(-dist * 1.5);
+    h += noise3D(nx * 3 + t * 0.05, t * 0.03, nz * 3) * 0.1;
+  } else if (currentMode === 2) {
+    // Diagonal wave - clean interference
+    var diag = nx + nz;
+    h = Math.sin(diag * 7 - t * 1.0) * 0.4 + 0.5;
+    h += Math.sin((nx - nz) * 5 - t * 0.7) * 0.2;
+    h += noise3D(nx * 2, t * 0.05, nz * 2) * 0.1;
+  } else if (currentMode === 3) {
+    // Gentle pulse - smooth sine-based clusters
+    var cellX = Math.floor(gx / 4);
+    var cellZ = Math.floor(gz / 4);
+    var cellPhase = hash(cellX, cellZ, 0) * 6.28;
+    var pulse = Math.sin(t * 0.8 + cellPhase) * 0.5 + 0.5;
+    pulse *= pulse; // sharpen
+    h = pulse * 0.8;
+    h += noise3D(nx * 2 + t * 0.04, t * 0.03, nz * 2) * 0.15;
+  }
+
+  // Mouse influence
+  if (mouse.active && mouse.gridX >= 0) {
+    var mdx = gx - mouse.gridX;
+    var mdz = gz - mouse.gridZ;
+    var mDist = Math.sqrt(mdx * mdx + mdz * mdz);
+    var mouseWave = Math.exp(-mDist * 0.25) * 0.5;
+    h += Math.max(mouseWave, 0);
+  }
+
+  // Click ripples
+  for (var r = 0; r < clickRipples.length; r++) {
+    var rp = clickRipples[r];
+    var rdx = gx - rp.x;
+    var rdz = gz - rp.z;
+    var rDist = Math.sqrt(rdx * rdx + rdz * rdz);
+    var rWave = Math.sin(rDist * 0.8 - rp.time * 3) * Math.exp(-rDist * 0.1) * Math.exp(-rp.time * 0.6) * 0.7;
+    h += Math.max(rWave, 0);
+  }
+
+  return Math.max(h, 0.01) * MAX_HEIGHT;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  COLOR
+// ═══════════════════════════════════════════════════════════
+function setColor(idx, h) {
+  var normalized = Math.min(h / MAX_HEIGHT, 1.0);
+  var n2 = normalized * normalized;
+
+  var r = 0.05 + n2 * 0.9;
+  var g = 0.15 + n2 * 0.85;
+  var b = 0.02 + n2 * 0.1;
+
+  if (normalized > 0.7) {
+    var amberMix = (normalized - 0.7) / 0.3;
+    r += amberMix * 0.4;
+    g -= amberMix * 0.15;
+  }
+
+  if (normalized < 0.1) {
+    r *= 0.3; g *= 0.3; b *= 0.3;
+  }
+
+  tempColor.setRGB(r, g, b);
+  instancedMesh.setColorAt(idx, tempColor);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  LOG FEED
+// ═══════════════════════════════════════════════════════════
+var logFeed = document.getElementById('log-feed');
+var logMessages = [
+  'grid.init(32, 32)',
+  'noise.seed(0x3FA2)',
+  'render.start()',
+  'shader.compile(ok)',
+  'mesh.instances(' + TOTAL + ')',
+];
+var logIdx = 0;
+
+function addLog(msg) {
+  var el = document.createElement('div');
+  el.className = 'log-line';
+  el.textContent = '> ' + msg;
+  logFeed.appendChild(el);
+  setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 3500);
+  // Keep max 4 visible
+  while (logFeed.children.length > 4) {
+    logFeed.removeChild(logFeed.firstChild);
+  }
+}
+
+// Initial logs
+logMessages.forEach(function(msg, i) {
+  setTimeout(function() { addLog(msg); }, 400 + i * 600);
+});
+
+// ═══════════════════════════════════════════════════════════
+//  HUD
+// ═══════════════════════════════════════════════════════════
+var hudFps = document.getElementById('hud-fps');
+var hudPeak = document.getElementById('hud-peak');
+var hudCursor = document.getElementById('hud-cursor');
+var hudNodes = document.getElementById('hud-nodes');
+var frameCount = 0, lastFpsTime = performance.now();
+
+function updateHUD(peak) {
+  frameCount++;
+  var now = performance.now();
+  if (now - lastFpsTime >= 500) {
+    hudFps.textContent = Math.round(frameCount / ((now - lastFpsTime) / 1000));
+    frameCount = 0;
+    lastFpsTime = now;
+  }
+  hudPeak.textContent = peak.toFixed(2);
+  if (mouse.gridX >= 0 && mouse.gridX < GRID && mouse.gridZ >= 0 && mouse.gridZ < GRID) {
+    hudCursor.textContent = mouse.gridX + ' / ' + mouse.gridZ;
+  } else {
+    hudCursor.textContent = '-- / --';
+  }
+
+  // Count "active" nodes (height > threshold)
+  var active = 0;
+  for (var i = 0; i < TOTAL; i++) {
+    if (heights[i] > MAX_HEIGHT * 0.2) active++;
+  }
+  hudNodes.textContent = active.toLocaleString();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  ANIMATION
+// ═══════════════════════════════════════════════════════════
+var clock = new THREE.Clock();
+var prevTime = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  var t = clock.getElapsedTime();
+  var dt = Math.min(t - prevTime, 0.05);
+  prevTime = t;
+
+  var peak = 0;
+
+  // Update click ripples
+  for (var r = clickRipples.length - 1; r >= 0; r--) {
+    clickRipples[r].time += dt;
+    if (clickRipples[r].time > 5) clickRipples.splice(r, 1);
+  }
+
+  // Compute heights and update instances
+  for (var i = 0; i < TOTAL; i++) {
+    var gx = i % GRID;
+    var gz = Math.floor(i / GRID);
+
+    var target = calcHeight(gx, gz, t);
+    // Smooth interpolation - buttery motion
+    heights[i] += (target - heights[i]) * 0.045;
+
+    var h = heights[i];
+    if (h > peak) peak = h;
+
+    // Update matrix
+    dummy.position.set(gx * GAP - gridOffset, 0, gz * GAP - gridOffset);
+    dummy.scale.set(1, Math.max(h, 0.01), 1);
+    dummy.updateMatrix();
+    instancedMesh.setMatrixAt(i, dummy.matrix);
+
+    // Update color
+    setColor(i, h);
+  }
+
+  instancedMesh.instanceMatrix.needsUpdate = true;
+  if (instancedMesh.instanceColor) instancedMesh.instanceColor.needsUpdate = true;
+
+  // Gentle camera bob
+  camera.position.x = 10 + Math.sin(t * 0.15) * 0.3;
+  camera.position.y = 10 + Math.cos(t * 0.12) * 0.2;
+  camera.lookAt(0, 0, 0);
+
+  renderer.render(scene, camera);
+  updateHUD(peak);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RESIZE
+// ═══════════════════════════════════════════════════════════
+window.addEventListener('resize', function() {
+  var w = window.innerWidth, h = window.innerHeight;
+  var a = w / h;
+  camera.left = -viewSize * a;
+  camera.right = viewSize * a;
+  camera.top = viewSize;
+  camera.bottom = -viewSize;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+
+// ═══════════════════════════════════════════════════════════
+//  KEYBOARD
+// ═══════════════════════════════════════════════════════════
+document.addEventListener('keydown', function(e) {
+  var n = parseInt(e.key);
+  if (n >= 1 && n <= 4) {
+    currentMode = n - 1;
+    modeBtns.forEach(function(b) { b.classList.remove('active'); });
+    modeBtns[currentMode].classList.add('active');
+    addLog('mode.set("' + modeBtns[currentMode].textContent.toLowerCase() + '")');
+  }
+});
+
+animate();
+</script>
+</body>
+</html>
