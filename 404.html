@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>404 — Not Found</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Geist+Mono:wght@300;400;500;600;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0c10;
+    color: #e6edf3;
+    font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  #canvas-container {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  canvas { display: block; }
+
+  /* Centered text overlay */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 8vh;
+    pointer-events: none;
+  }
+
+  .error-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #F04006;
+    background: #F0400612;
+    border: 1px solid #F0400620;
+    border-radius: 100px;
+    padding: 6px 16px;
+    margin-bottom: 16px;
+    opacity: 0;
+  }
+
+  .error-badge::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    background: #F04006;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .error-heading {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: #e6edf3;
+    opacity: 0;
+    margin-bottom: 10px;
+  }
+
+  .error-desc {
+    font-size: 15px;
+    font-weight: 400;
+    color: #7d8590;
+    max-width: 380px;
+    text-align: center;
+    line-height: 1.6;
+    opacity: 0;
+    margin-bottom: 8px;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 20px;
+    opacity: 0;
+  }
+
+  .btn-primary {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: #fff;
+    background: #F04006;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 22px;
+    cursor: pointer;
+    pointer-events: all;
+    transition: background 0.2s, transform 0.2s;
+  }
+
+  .btn-primary:hover {
+    background: #d83a05;
+    transform: translateY(-1px);
+  }
+
+  .btn-secondary {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    color: #7d8590;
+    background: #12151a;
+    border: 1px solid #1e2228;
+    border-radius: 8px;
+    padding: 9px 22px;
+    cursor: pointer;
+    pointer-events: all;
+    transition: color 0.2s, border-color 0.2s, background 0.2s;
+  }
+
+  .btn-secondary:hover {
+    color: #e6edf3;
+    border-color: #484f58;
+    background: #171b22;
+  }
+
+  /* HUD */
+  .hud {
+    position: fixed;
+    top: 28px;
+    right: 32px;
+    z-index: 20;
+    display: flex;
+    align-items: baseline;
+    gap: 20px;
+    font-family: 'Geist Mono', monospace;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .hud.visible { opacity: 1; }
+
+  .hud-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+
+  .hud-label {
+    font-size: 10px;
+    font-weight: 400;
+    color: #484f58;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .hud-value {
+    font-size: 20px;
+    font-weight: 500;
+    color: #e6edf3;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hud-value.best {
+    color: #F04006;
+  }
+
+  .hud-value.timeout {
+    color: #F04006;
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+
+<div class="hud" id="hud">
+  <div class="hud-item">
+    <div class="hud-label">Time</div>
+    <div class="hud-value" id="hud-time">0.00</div>
+  </div>
+  <div class="hud-item">
+    <div class="hud-label">Best</div>
+    <div class="hud-value best" id="hud-best">—</div>
+  </div>
+</div>
+
+<div class="overlay"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/motion@11.15.0/dist/motion.js"></script>
+<script>
+(function() {
+
+  // --- 404 GLYPH MAP ---
+  // Each digit on a 5x7 pixel grid
+  var glyphs = {
+    '4': [
+      [1,0,0,1,0],
+      [1,0,0,1,0],
+      [1,0,0,1,0],
+      [1,1,1,1,1],
+      [0,0,0,1,0],
+      [0,0,0,1,0],
+      [0,0,0,1,0]
+    ],
+    '0': [
+      [0,1,1,1,0],
+      [1,0,0,0,1],
+      [1,0,0,1,1],
+      [1,0,1,0,1],
+      [1,1,0,0,1],
+      [1,0,0,0,1],
+      [0,1,1,1,0]
+    ]
+  };
+
+  // Build the "404" bitmap on a grid
+  // 3 chars with 1-col gap: 5 + 1 + 5 + 1 + 5 = 17 cols, 7 rows
+  var TEXT_COLS = 17;
+  var TEXT_ROWS = 7;
+
+  function getTextBitmap() {
+    var bitmap = [];
+    for (var r = 0; r < TEXT_ROWS; r++) {
+      bitmap[r] = [];
+      for (var c = 0; c < TEXT_COLS; c++) {
+        bitmap[r][c] = 0;
+      }
+    }
+    var chars = ['4','0','4'];
+    var offsets = [0, 6, 12];
+    for (var ci = 0; ci < chars.length; ci++) {
+      var g = glyphs[chars[ci]];
+      for (var r = 0; r < 7; r++) {
+        for (var c = 0; c < 5; c++) {
+          bitmap[r][offsets[ci] + c] = g[r][c];
+        }
+      }
+    }
+    return bitmap;
+  }
+
+  var textBitmap = getTextBitmap();
+
+  // --- GRID CONFIG ---
+  // We'll pad around the text with extra cubes for the dissolve effect
+  var PAD = 8;
+  var COLS = TEXT_COLS + PAD * 2; // 33
+  var ROWS = TEXT_ROWS + PAD * 2; // 23
+  var CUBE_SIZE = 0.75;
+  var GAP = 1.0;
+  var TEXT_HEIGHT = 3.0;
+  var BASE_HEIGHT = 0.1;
+
+  // --- THREE.JS SETUP ---
+  var container = document.getElementById('canvas-container');
+  var W = window.innerWidth, H = window.innerHeight;
+
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0c10);
+  scene.fog = new THREE.FogExp2(0x0a0c10, 0.008);
+
+  var aspect = W / H;
+  var viewSize = 28;
+  var camera = new THREE.OrthographicCamera(
+    -viewSize * aspect / 2, viewSize * aspect / 2,
+    viewSize / 2, -viewSize / 2, -100, 200
+  );
+  camera.position.set(40, 40, 40);
+  camera.lookAt(0, 0, 0);
+
+  var renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(W, H);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  container.appendChild(renderer.domElement);
+
+  // Lights
+  scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+
+  var dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+  dirLight.position.set(30, 50, 20);
+  scene.add(dirLight);
+
+  var accentLight = new THREE.DirectionalLight(0xF04006, 0.2);
+  accentLight.position.set(-20, 30, -10);
+  scene.add(accentLight);
+
+  // --- INSTANCED MESH ---
+  var totalCubes = COLS * ROWS;
+  var geo = new THREE.BoxGeometry(CUBE_SIZE, 1, CUBE_SIZE);
+  geo.translate(0, 0.5, 0);
+  var mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  var mesh = new THREE.InstancedMesh(geo, mat, totalCubes);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(mesh);
+
+  var tempColor = new THREE.Color();
+  for (var i = 0; i < totalCubes; i++) {
+    mesh.setColorAt(i, tempColor.set(0x1e2230));
+  }
+  mesh.instanceColor.needsUpdate = true;
+
+  // --- STATE ---
+  var dummy = new THREE.Object3D();
+  var currentHeights = new Float32Array(totalCubes);
+  var targetHeights = new Float32Array(totalCubes);
+  var cubePhases = new Float32Array(totalCubes); // for stagger
+  var isTextCube = new Uint8Array(totalCubes);
+
+  var offsetX = -(COLS * GAP) / 2;
+  var offsetZ = -(ROWS * GAP) / 2;
+
+  // Map text bitmap to grid
+  for (var i = 0; i < totalCubes; i++) {
+    var col = Math.floor(i / ROWS);
+    var row = i % ROWS;
+
+    var textCol = col - PAD;
+    var textRow = row - PAD;
+
+    currentHeights[i] = 0;
+
+    if (textCol >= 0 && textCol < TEXT_COLS && textRow >= 0 && textRow < TEXT_ROWS) {
+      if (textBitmap[textRow][textCol]) {
+        isTextCube[i] = 1;
+        targetHeights[i] = TEXT_HEIGHT;
+        // Stagger from center outward
+        var cx = TEXT_COLS / 2;
+        var cy = TEXT_ROWS / 2;
+        var dist = Math.sqrt((textCol - cx) * (textCol - cx) + (textRow - cy) * (textRow - cy));
+        cubePhases[i] = dist * 0.08;
+      } else {
+        isTextCube[i] = 0;
+        targetHeights[i] = BASE_HEIGHT;
+        cubePhases[i] = 0;
+      }
+    } else {
+      isTextCube[i] = 0;
+      targetHeights[i] = BASE_HEIGHT;
+      cubePhases[i] = 0;
+    }
+  }
+
+  // --- LOCK STATE ---
+  var locked = new Uint8Array(totalCubes);       // 1 = locked at full height
+  var flashTime = new Float32Array(totalCubes);   // time when locked (for flash)
+  var LOCK_THRESHOLD = TEXT_HEIGHT * 0.92;
+  var FLASH_DURATION = 0.4;
+
+  // --- COLORS ---
+  var textColor = new THREE.Color(0xF04006);
+  var textColorBright = new THREE.Color(0xFF6B3D);
+  var flashColor = new THREE.Color(0xffffff);
+  var bgColor = new THREE.Color(0x1e2230);
+  var bgColorDim = new THREE.Color(0x161a24);
+
+  // --- MOUSE INTERACTION ---
+  var raycaster = new THREE.Raycaster();
+  var mouseNDC = new THREE.Vector2(-999, -999);
+  var hoverCol = -999, hoverRow = -999;
+  var HOVER_RADIUS = 5;
+  var HOVER_LIFT = 2.5;
+  var hoverColor = new THREE.Color(0xF04006);
+
+  // Ground plane for continuous raycasting
+  var groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  var planeIntersect = new THREE.Vector3();
+
+  container.addEventListener('mousemove', function(e) {
+    mouseNDC.x = (e.clientX / W) * 2 - 1;
+    mouseNDC.y = -(e.clientY / H) * 2 + 1;
+
+    raycaster.setFromCamera(mouseNDC, camera);
+    raycaster.ray.intersectPlane(groundPlane, planeIntersect);
+
+    if (planeIntersect) {
+      hoverCol = (planeIntersect.x - offsetX) / GAP;
+      hoverRow = (planeIntersect.z - offsetZ) / GAP;
+    }
+  });
+
+  container.addEventListener('mouseleave', function() {
+    hoverCol = -999;
+    hoverRow = -999;
+  });
+
+  // --- GAME STATE ---
+  var TIME_LIMIT = 8;
+  var gameStarted = false;
+  var gameTimer = 0;
+  var gameComplete = false;
+  var bestTime = null;
+  var totalTextCubes = 0;
+
+  for (var i = 0; i < totalCubes; i++) {
+    if (isTextCube[i]) totalTextCubes++;
+  }
+
+  var hudEl = document.getElementById('hud');
+  var hudTimeEl = document.getElementById('hud-time');
+  var hudBestEl = document.getElementById('hud-best');
+
+  function resetGame() {
+    gameStarted = false;
+    gameTimer = 0;
+    gameComplete = false;
+    hudTimeEl.textContent = '0.00';
+    hudTimeEl.classList.remove('timeout');
+    hudEl.classList.remove('visible');
+    for (var i = 0; i < totalCubes; i++) {
+      locked[i] = 0;
+      flashTime[i] = 0;
+    }
+  }
+
+  window.addEventListener('keydown', function(e) {
+    if (e.key === 'r' || e.key === 'R') {
+      resetGame();
+    }
+  });
+
+  // --- PERLIN NOISE (for ambient) ---
+  var perm = new Uint8Array(512);
+  (function() {
+    var p = [];
+    for (var i = 0; i < 256; i++) p[i] = i;
+    for (var i = 255; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = p[i]; p[i] = p[j]; p[j] = tmp;
+    }
+    for (var i = 0; i < 512; i++) perm[i] = p[i & 255];
+  })();
+
+  function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+  function lerp(a, b, t) { return a + t * (b - a); }
+  function grad(hash, x, y) {
+    var h = hash & 3;
+    var u = h < 2 ? x : y;
+    var v = h < 2 ? y : x;
+    return ((h & 1) ? -u : u) + ((h & 2) ? -v : v);
+  }
+  function noise2d(x, y) {
+    var X = Math.floor(x) & 255, Y = Math.floor(y) & 255;
+    x -= Math.floor(x); y -= Math.floor(y);
+    var u = fade(x), v = fade(y);
+    var A = perm[X] + Y, B = perm[X + 1] + Y;
+    return lerp(
+      lerp(grad(perm[A], x, y), grad(perm[B], x - 1, y), u),
+      lerp(grad(perm[A + 1], x, y - 1), grad(perm[B + 1], x - 1, y - 1), u),
+      v
+    );
+  }
+
+  // --- ENTRANCE ANIMATIONS ---
+  function animateEntrance() {}
+
+  // --- MAIN LOOP ---
+  var prevTime = 0;
+  var entranceProgress = 0;
+  var ENTRANCE_DURATION = 2.0; // seconds for cubes to rise
+
+  function animateLoop(t) {
+    requestAnimationFrame(animateLoop);
+    t *= 0.001;
+    var dt = Math.min(t - prevTime, 0.05);
+    prevTime = t;
+
+    entranceProgress = Math.min(t / ENTRANCE_DURATION, 1.0);
+
+    // --- GAME TIMER ---
+    if (gameStarted && !gameComplete) {
+      gameTimer += dt;
+      hudTimeEl.textContent = gameTimer.toFixed(2);
+
+      // Check completion
+      var lockedCount = 0;
+      for (var j = 0; j < totalCubes; j++) {
+        if (isTextCube[j] && locked[j]) lockedCount++;
+      }
+      if (lockedCount >= totalTextCubes) {
+        gameComplete = true;
+        if (bestTime === null || gameTimer < bestTime) {
+          bestTime = gameTimer;
+          hudBestEl.textContent = bestTime.toFixed(2);
+        }
+      }
+    }
+
+    for (var i = 0; i < totalCubes; i++) {
+      var col = Math.floor(i / ROWS);
+      var row = i % ROWS;
+
+      var target;
+
+      // Base target
+      var hoverInfluence = 0;
+      if (isTextCube[i]) {
+        if (locked[i]) {
+          // Locked — stay at full height
+          target = TEXT_HEIGHT;
+        } else {
+          // Rise only near cursor
+          var dx = col - hoverCol;
+          var dz = row - hoverRow;
+          var dist = Math.sqrt(dx * dx + dz * dz);
+          hoverInfluence = Math.max(0, 1 - dist / HOVER_RADIUS);
+          hoverInfluence = hoverInfluence * hoverInfluence * (3 - 2 * hoverInfluence);
+          target = BASE_HEIGHT + (TEXT_HEIGHT - BASE_HEIGHT) * hoverInfluence;
+        }
+      } else {
+        var n = noise2d(col * 0.08 + t * 0.15, row * 0.08 + t * 0.1);
+        target = BASE_HEIGHT + Math.abs(n) * 0.35;
+      }
+
+      // Fast rise, slow decay
+      var speed = target > currentHeights[i] ? 0.14 : 0.025;
+      currentHeights[i] += (target - currentHeights[i]) * speed;
+
+      // Start game on first hover near text cubes
+      if (isTextCube[i] && !gameStarted && !gameComplete && hoverInfluence > 0.1) {
+        gameStarted = true;
+        hudEl.classList.add('visible');
+      }
+
+      // Lock check — only if rising (target is near full height via hover)
+      if (isTextCube[i] && !locked[i] && hoverInfluence > 0.8 && currentHeights[i] >= LOCK_THRESHOLD) {
+        locked[i] = 1;
+        flashTime[i] = t;
+        currentHeights[i] = TEXT_HEIGHT;
+      }
+
+      dummy.position.set(
+        offsetX + col * GAP,
+        0,
+        offsetZ + row * GAP
+      );
+      dummy.scale.set(1, Math.max(currentHeights[i], 0.02), 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+
+      // Colors
+      if (isTextCube[i]) {
+        var pulse = Math.sin(t * 2 + col * 0.2) * 0.5 + 0.5;
+        tempColor.copy(textColor).lerp(textColorBright, pulse * 0.15);
+
+        if (locked[i]) {
+          // Flash white then settle
+          var elapsed = t - flashTime[i];
+          if (elapsed < FLASH_DURATION) {
+            var flash = 1 - (elapsed / FLASH_DURATION);
+            flash = flash * flash; // ease out
+            tempColor.lerp(flashColor, flash);
+          }
+        } else if (hoverInfluence > 0.01) {
+          tempColor.lerp(textColorBright, hoverInfluence * 0.6);
+        }
+      } else {
+        var n2 = noise2d(col * 0.1 + t * 0.05, row * 0.1);
+        tempColor.copy(bgColor);
+        if (n2 > 0.1) tempColor.lerp(new THREE.Color(0x282d3a), n2 * 0.5);
+      }
+
+      mesh.setColorAt(i, tempColor);
+    }
+
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor.needsUpdate = true;
+
+    renderer.render(scene, camera);
+  }
+
+  // --- INIT ---
+  animateEntrance();
+  requestAnimationFrame(animateLoop);
+
+  // --- RESIZE ---
+  window.addEventListener('resize', function() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    aspect = W / H;
+    camera.left = -viewSize * aspect / 2;
+    camera.right = viewSize * aspect / 2;
+    camera.top = viewSize / 2;
+    camera.bottom = -viewSize / 2;
+    camera.updateProjectionMatrix();
+    renderer.setSize(W, H);
+  });
+
+})();
+</script>
+</body>
+</html>
