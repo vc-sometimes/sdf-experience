@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CITYGRID</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&display=swap');
+
+  :root {
+    --bg: #08080a;
+    --cyan: #F04006;
+    --text: rgba(255,255,255,0.5);
+    --text-dim: rgba(255,255,255,0.15);
+    --text-ghost: rgba(255,255,255,0.06);
+    --font: 'JetBrains Mono', monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width:100%; height:100%; overflow:hidden; background:var(--bg); font-family:var(--font); cursor:crosshair; }
+  canvas { display:block; position:fixed; top:0; left:0; z-index:1; }
+
+  #crt {
+    position:fixed; inset:0; z-index:5; pointer-events:none;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.05) 2px, rgba(0,0,0,0.05) 4px);
+  }
+  #crt::after { content:''; position:absolute; inset:0; background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,0.35) 100%); }
+
+  #hud {
+    position:fixed; inset:0; z-index:10; pointer-events:none;
+    padding:1.8rem 2.2rem; display:flex; flex-direction:column; justify-content:space-between;
+  }
+  .hud-row { display:flex; justify-content:space-between; align-items:flex-start; }
+  .hud-row:last-child { align-items:flex-end; }
+  .hud-block { display:flex; flex-direction:column; gap:0.2rem; }
+  .hud-label { font-size:0.46rem; font-weight:500; letter-spacing:0.2em; text-transform:uppercase; color:var(--text-dim); }
+  .hud-value { font-size:0.6rem; font-weight:300; letter-spacing:0.08em; color:var(--text); }
+  .hud-sep { width:30px; height:1px; background:var(--text-ghost); margin:0.3rem 0; }
+  .hud-title { font-family:var(--font); font-weight:300; font-size:0.7rem; letter-spacing:0.35em; text-transform:uppercase; color:rgba(255,255,255,0.06); }
+
+  #cities {
+    position:fixed; top:50%; left:2.2rem; transform:translateY(-50%);
+    z-index:20; display:flex; flex-direction:column; gap:0.45rem;
+  }
+  .city-btn {
+    font-family:var(--font); font-size:0.48rem; font-weight:400;
+    letter-spacing:0.15em; text-transform:uppercase; text-align:left;
+    color:var(--text-dim); background:none;
+    border:1px solid var(--text-ghost); border-radius:2px;
+    padding:0.35rem 0.75rem; cursor:crosshair;
+    transition: color 0.3s, border-color 0.3s, background 0.3s;
+  }
+  .city-btn:hover { color:var(--text); border-color:var(--text-dim); }
+  .city-btn.active { color:var(--cyan); border-color:rgba(240,64,6,0.25); background:rgba(240,64,6,0.03); }
+  .city-btn.loading { color:#ffaa33; border-color:rgba(255,170,51,0.2); animation:pulse 1s ease infinite; }
+  @keyframes pulse { 50% { opacity:0.5; } }
+
+  #status {
+    position:fixed; bottom:1.8rem; left:50%; transform:translateX(-50%);
+    z-index:20; font-size:0.46rem; font-weight:300; letter-spacing:0.15em; color:var(--text-dim);
+  }
+
+  .corner { position:fixed; width:16px; height:16px; z-index:10; pointer-events:none; }
+  .corner-tl { top:1rem; left:1rem; border-top:1px solid var(--text-ghost); border-left:1px solid var(--text-ghost); }
+  .corner-tr { top:1rem; right:1rem; border-top:1px solid var(--text-ghost); border-right:1px solid var(--text-ghost); }
+  .corner-bl { bottom:1rem; left:1rem; border-bottom:1px solid var(--text-ghost); border-left:1px solid var(--text-ghost); }
+  .corner-br { bottom:1rem; right:1rem; border-bottom:1px solid var(--text-ghost); border-right:1px solid var(--text-ghost); }
+</style>
+</head>
+<body>
+
+<div id="crt"></div>
+<div class="corner corner-tl"></div>
+<div class="corner corner-tr"></div>
+<div class="corner corner-bl"></div>
+<div class="corner corner-br"></div>
+
+<div id="hud">
+  <div class="hud-row">
+    <div class="hud-block">
+      <div class="hud-title">Citygrid</div>
+      <div class="hud-sep"></div>
+      <div class="hud-label">City</div>
+      <div class="hud-value" id="hud-city">--</div>
+    </div>
+    <div class="hud-block" style="text-align:right;">
+      <div class="hud-label">Structures</div>
+      <div class="hud-value" id="hud-buildings">0</div>
+      <div style="height:0.15rem;"></div>
+      <div class="hud-label">Tallest</div>
+      <div class="hud-value" id="hud-tallest">--</div>
+      <div style="height:0.15rem;"></div>
+      <div class="hud-label">Grid</div>
+      <div class="hud-value" id="hud-grid">150 × 150</div>
+      <div style="height:0.15rem;"></div>
+      <div class="hud-label">FPS</div>
+      <div class="hud-value" id="hud-fps">--</div>
+    </div>
+  </div>
+  <div class="hud-row">
+    <div class="hud-block">
+      <div class="hud-label">Cells Filled</div>
+      <div class="hud-value" id="hud-filled">0</div>
+    </div>
+    <div class="hud-block" style="text-align:right;">
+      <div class="hud-label">Bounds</div>
+      <div class="hud-value" id="hud-bounds">--</div>
+    </div>
+  </div>
+</div>
+
+<div id="cities"></div>
+<div id="status">Select a city</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════════════════════════
+var GRID = 150;
+var TOTAL = GRID * GRID;
+var CUBE_SIZE = 0.09;
+var GAP = 0.105;
+var HEIGHT_SCALE = 0.018;
+
+var cities = [
+  { name:'Manhattan', label:'NYC', bbox:[40.7484,-73.9967,40.7680,-73.9685], accent:[0.94,0.25,0.02], defaultH:18 },
+  { name:'San Francisco', label:'SF', bbox:[37.7870,-122.4030,37.7980,-122.3880], accent:[0.94,0.25,0.02], defaultH:12 },
+  { name:'London', label:'LDN', bbox:[51.5060,-0.0920,51.5170,-0.0720], accent:[0.94,0.25,0.02], defaultH:14 },
+  { name:'Tokyo', label:'TKY', bbox:[35.6600,139.7560,35.6720,139.7740], accent:[0.94,0.25,0.02], defaultH:22 },
+  { name:'Dubai', label:'DXB', bbox:[25.1920,55.2680,25.2080,55.2860], accent:[0.94,0.25,0.02], defaultH:30 },
+  { name:'Chicago', label:'CHI', bbox:[41.8780,-87.6350,41.8910,-87.6180], accent:[0.94,0.25,0.02], defaultH:16 },
+];
+
+var currentCity = -1;
+var cityAccent = [0.15, 0.6, 1.0];
+var heightMap = new Float32Array(TOTAL);
+var currentHeights = new Float32Array(TOTAL);
+var maxBuildingH = 100;
+
+// ═══════════════════════════════════════════════════════════
+//  RENDERER
+// ═══════════════════════════════════════════════════════════
+var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x08080a);
+document.body.prepend(renderer.domElement);
+
+var scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x08080a, 0.025);
+
+var aspect = window.innerWidth / window.innerHeight;
+var viewSize = 9;
+var camera = new THREE.OrthographicCamera(
+  -viewSize * aspect, viewSize * aspect, viewSize, -viewSize, -50, 50
+);
+camera.position.set(10, 10, 10);
+camera.lookAt(0, 0, 0);
+
+// Lighting
+scene.add(new THREE.AmbientLight(0x222233, 0.5));
+var dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+dirLight.position.set(5, 12, 3);
+scene.add(dirLight);
+scene.add(new THREE.DirectionalLight(0x334466, 0.25).translateX(-5).translateY(5).translateZ(-8));
+
+// ═══════════════════════════════════════════════════════════
+//  INSTANCED MESH
+// ═══════════════════════════════════════════════════════════
+var cubeGeo = new THREE.BoxGeometry(CUBE_SIZE, 1, CUBE_SIZE);
+cubeGeo.translate(0, 0.5, 0);
+var cubeMat = new THREE.MeshLambertMaterial();
+var instancedMesh = new THREE.InstancedMesh(cubeGeo, cubeMat, TOTAL);
+scene.add(instancedMesh);
+
+var dummy = new THREE.Object3D();
+var gridOffset = (GRID - 1) * GAP * 0.5;
+var tempColor = new THREE.Color();
+
+for (var i = 0; i < TOTAL; i++) {
+  var gx = i % GRID;
+  var gz = Math.floor(i / GRID);
+  dummy.position.set(gx * GAP - gridOffset, 0, gz * GAP - gridOffset);
+  dummy.scale.set(1, 0.001, 1);
+  dummy.updateMatrix();
+  instancedMesh.setMatrixAt(i, dummy.matrix);
+  tempColor.setRGB(0.012, 0.012, 0.018);
+  instancedMesh.setColorAt(i, tempColor);
+}
+instancedMesh.instanceMatrix.needsUpdate = true;
+if (instancedMesh.instanceColor) instancedMesh.instanceColor.needsUpdate = true;
+
+// Ground
+var groundGeo = new THREE.PlaneGeometry(GRID * GAP + 2, GRID * GAP + 2);
+groundGeo.rotateX(-Math.PI / 2);
+scene.add(new THREE.Mesh(groundGeo, new THREE.MeshBasicMaterial({ color: 0x0a0a0c })));
+
+// ═══════════════════════════════════════════════════════════
+//  RASTERIZE BUILDING FOOTPRINTS TO GRID
+// ═══════════════════════════════════════════════════════════
+function rasterizeBuildings(data, cityIdx) {
+  var city = cities[cityIdx];
+  var bbox = city.bbox;
+
+  for (var i = 0; i < TOTAL; i++) heightMap[i] = 0;
+
+  var nodes = {};
+  var elements = data.elements || [];
+  elements.forEach(function(el) {
+    if (el.type === 'node') nodes[el.id] = { lat: el.lat, lon: el.lon };
+  });
+
+  function toGrid(lat, lon) {
+    var nx = (lon - bbox[1]) / (bbox[3] - bbox[1]);
+    var nz = 1.0 - (lat - bbox[0]) / (bbox[2] - bbox[0]);
+    return { x: nx * (GRID - 1), z: nz * (GRID - 1) };
+  }
+
+  // Point-in-polygon (ray casting)
+  function pointInPoly(poly, px, pz) {
+    var inside = false;
+    for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      var zi = poly[i].z, zj = poly[j].z;
+      var xi = poly[i].x, xj = poly[j].x;
+      if ((zi > pz) !== (zj > pz) &&
+          px < (xj - xi) * (pz - zi) / (zj - zi) + xi) {
+        inside = !inside;
+      }
+    }
+    return inside;
+  }
+
+  var buildingCount = 0;
+  var tallest = 0;
+
+  var ways = elements.filter(function(el) {
+    return el.type === 'way' && el.tags && el.tags.building;
+  });
+
+  ways.forEach(function(way) {
+    if (!way.nodes || way.nodes.length < 4) return;
+
+    var height = city.defaultH;
+    if (way.tags.height) height = parseFloat(way.tags.height) || height;
+    else if (way.tags['building:levels']) height = parseFloat(way.tags['building:levels']) * 3.5;
+    if (height > tallest) tallest = height;
+
+    var poly = [];
+    var valid = true;
+    for (var i = 0; i < way.nodes.length - 1; i++) {
+      var node = nodes[way.nodes[i]];
+      if (!node) { valid = false; break; }
+      poly.push(toGrid(node.lat, node.lon));
+    }
+    if (!valid || poly.length < 3) return;
+
+    // Bounding box
+    var minX = GRID, maxX = 0, minZ = GRID, maxZ = 0;
+    for (var i = 0; i < poly.length; i++) {
+      if (poly[i].x < minX) minX = poly[i].x;
+      if (poly[i].x > maxX) maxX = poly[i].x;
+      if (poly[i].z < minZ) minZ = poly[i].z;
+      if (poly[i].z > maxZ) maxZ = poly[i].z;
+    }
+    minX = Math.max(0, Math.floor(minX));
+    maxX = Math.min(GRID - 1, Math.ceil(maxX));
+    minZ = Math.max(0, Math.floor(minZ));
+    maxZ = Math.min(GRID - 1, Math.ceil(maxZ));
+
+    // Scanline fill
+    for (var gz = minZ; gz <= maxZ; gz++) {
+      for (var gx = minX; gx <= maxX; gx++) {
+        if (pointInPoly(poly, gx + 0.5, gz + 0.5)) {
+          var idx = gz * GRID + gx;
+          if (height > heightMap[idx]) heightMap[idx] = height;
+        }
+      }
+    }
+
+    buildingCount++;
+  });
+
+  maxBuildingH = tallest || 100;
+  cityAccent = city.accent;
+  currentCity = cityIdx;
+
+  var filled = 0;
+  for (var i = 0; i < TOTAL; i++) { if (heightMap[i] > 0) filled++; }
+
+  document.getElementById('hud-city').textContent = city.name;
+  document.getElementById('hud-buildings').textContent = buildingCount.toLocaleString();
+  document.getElementById('hud-tallest').textContent = Math.round(tallest) + 'm';
+  document.getElementById('hud-filled').textContent = filled.toLocaleString();
+  document.getElementById('hud-bounds').textContent =
+    ((bbox[0]+bbox[2])/2).toFixed(4) + ', ' + ((bbox[1]+bbox[3])/2).toFixed(4);
+  document.getElementById('status').textContent =
+    buildingCount.toLocaleString() + ' buildings → ' + filled.toLocaleString() + ' voxels';
+
+  var btns = document.querySelectorAll('.city-btn');
+  btns.forEach(function(b, i) { b.classList.remove('loading'); b.classList.toggle('active', i === cityIdx); });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  FETCH
+// ═══════════════════════════════════════════════════════════
+function fetchCity(cityIdx) {
+  var city = cities[cityIdx];
+  document.getElementById('status').textContent = 'Fetching ' + city.name + '...';
+
+  var btns = document.querySelectorAll('.city-btn');
+  btns.forEach(function(b, i) { b.classList.remove('active','loading'); if(i===cityIdx) b.classList.add('loading'); });
+
+  var query = '[out:json][timeout:45];(way["building"](' + city.bbox.join(',') + '););out body;>;out skel qt;';
+  var url = 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query);
+
+  fetch(url)
+    .then(function(r) { if(!r.ok) throw new Error(); return r.json(); })
+    .then(function(data) {
+      document.getElementById('status').textContent = 'Rasterizing...';
+      setTimeout(function() { rasterizeBuildings(data, cityIdx); }, 30);
+    })
+    .catch(function() {
+      document.getElementById('status').textContent = 'Trying mirror...';
+      fetch('https://overpass.kumi.systems/api/interpreter?data=' + encodeURIComponent(query))
+        .then(function(r) { return r.json(); })
+        .then(function(data) { setTimeout(function(){ rasterizeBuildings(data, cityIdx); }, 30); })
+        .catch(function() {
+          document.getElementById('status').textContent = 'Failed. Try again.';
+          btns[cityIdx].classList.remove('loading');
+        });
+    });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CITY BUTTONS
+// ═══════════════════════════════════════════════════════════
+var citiesEl = document.getElementById('cities');
+cities.forEach(function(city, idx) {
+  var btn = document.createElement('button');
+  btn.className = 'city-btn';
+  btn.textContent = city.label;
+  btn.addEventListener('click', function(e) { e.stopPropagation(); if(currentCity!==idx) fetchCity(idx); });
+  citiesEl.appendChild(btn);
+});
+
+// ═══════════════════════════════════════════════════════════
+//  MOUSE
+// ═══════════════════════════════════════════════════════════
+var mouse = { x:0, y:0, sx:0, sy:0 };
+document.addEventListener('mousemove', function(e) {
+  mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+});
+
+// ═══════════════════════════════════════════════════════════
+//  ANIMATION
+// ═══════════════════════════════════════════════════════════
+var clock = new THREE.Clock();
+var prevTime = 0;
+var frameCount = 0, lastFpsTime = performance.now();
+
+function animate() {
+  requestAnimationFrame(animate);
+  var t = clock.getElapsedTime();
+  prevTime = t;
+
+  mouse.sx += (mouse.x - mouse.sx) * 0.03;
+  mouse.sy += (mouse.y - mouse.sy) * 0.03;
+
+  for (var i = 0; i < TOTAL; i++) {
+    var target = heightMap[i] * HEIGHT_SCALE;
+    if (heightMap[i] > 0 && target < 0.012) target = 0.012;
+
+    currentHeights[i] += (target - currentHeights[i]) * 0.055;
+    var h = currentHeights[i];
+
+    var gx = i % GRID;
+    var gz = Math.floor(i / GRID);
+    dummy.position.set(gx * GAP - gridOffset, 0, gz * GAP - gridOffset);
+    dummy.scale.set(1, Math.max(h, 0.001), 1);
+    dummy.updateMatrix();
+    instancedMesh.setMatrixAt(i, dummy.matrix);
+
+    if (heightMap[i] === 0) {
+      tempColor.setRGB(0.012, 0.012, 0.018);
+    } else {
+      var norm = Math.min(heightMap[i] / maxBuildingH, 1.0);
+      var n2 = norm * norm;
+      var r = 0.02 + n2 * cityAccent[0] * 0.55;
+      var g = 0.02 + n2 * cityAccent[1] * 0.55;
+      var b = 0.02 + n2 * cityAccent[2] * 0.55;
+      if (norm > 0.5) {
+        var boost = (norm - 0.5) * 2.0;
+        r += boost * cityAccent[0] * 0.5;
+        g += boost * cityAccent[1] * 0.5;
+        b += boost * cityAccent[2] * 0.5;
+      }
+      tempColor.setRGB(r, g, b);
+    }
+    instancedMesh.setColorAt(i, tempColor);
+  }
+
+  instancedMesh.instanceMatrix.needsUpdate = true;
+  if (instancedMesh.instanceColor) instancedMesh.instanceColor.needsUpdate = true;
+
+  var camAngle = t * 0.04 + mouse.sx * 0.4;
+  camera.position.set(Math.sin(camAngle) * 11, 11 + mouse.sy * 2, Math.cos(camAngle) * 11);
+  camera.lookAt(0, 0, 0);
+
+  renderer.render(scene, camera);
+
+  frameCount++;
+  var now = performance.now();
+  if (now - lastFpsTime >= 500) {
+    document.getElementById('hud-fps').textContent = Math.round(frameCount / ((now - lastFpsTime) / 1000));
+    frameCount = 0; lastFpsTime = now;
+  }
+}
+
+window.addEventListener('resize', function() {
+  var w = window.innerWidth, h = window.innerHeight, a = w / h;
+  camera.left = -viewSize*a; camera.right = viewSize*a;
+  camera.top = viewSize; camera.bottom = -viewSize;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+
+animate();
+</script>
+</body>
+</html>
