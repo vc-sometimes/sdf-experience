@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Terrain</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300;1,400&family=Azeret+Mono:wght@300;400&display=swap');
+
+  :root {
+    --font-display: 'Cormorant Garamond', serif;
+    --font-mono: 'Azeret Mono', monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #050508;
+    cursor: none;
+  }
+
+  canvas { display: block; position: fixed; top: 0; left: 0; z-index: 1; }
+
+  /* ── Custom Cursor ── */
+  #cursor {
+    position: fixed;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.5);
+    pointer-events: none;
+    z-index: 1000;
+    transform: translate(-50%,-50%);
+    mix-blend-mode: difference;
+    transition: transform 0.15s ease;
+  }
+  #cursor-ring {
+    position: fixed;
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.08);
+    pointer-events: none;
+    z-index: 999;
+    transform: translate(-50%,-50%);
+    transition: width 0.4s cubic-bezier(0.16,1,0.3,1), height 0.4s cubic-bezier(0.16,1,0.3,1), border-color 0.3s;
+  }
+  body.hovering-zone #cursor { transform: translate(-50%,-50%) scale(2); }
+  body.hovering-zone #cursor-ring { width: 60px; height: 60px; border-color: rgba(255,255,255,0.15); }
+
+  /* ── Zone Labels (HTML overlay) ── */
+  #labels {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .zone-label {
+    position: absolute;
+    font-family: var(--font-display);
+    font-weight: 300;
+    font-size: clamp(1.4rem, 3vw, 2.6rem);
+    color: rgba(255,255,255,0.0);
+    letter-spacing: 0.08em;
+    pointer-events: all;
+    cursor: none;
+    user-select: none;
+    transition: color 0.6s ease, text-shadow 0.6s ease, transform 0.6s cubic-bezier(0.16,1,0.3,1);
+    text-shadow: 0 0 30px rgba(255,255,255,0);
+    white-space: nowrap;
+  }
+
+  .zone-label.visible {
+    color: rgba(255,255,255,0.18);
+  }
+
+  .zone-label:hover {
+    color: rgba(255,255,255,0.5);
+    text-shadow: 0 0 40px rgba(255,255,255,0.1);
+  }
+
+  .zone-label .index {
+    font-family: var(--font-mono);
+    font-size: 0.35em;
+    font-weight: 300;
+    vertical-align: super;
+    margin-right: 0.3em;
+    opacity: 0.4;
+    letter-spacing: 0.05em;
+  }
+
+  /* ── Page Content Overlay ── */
+  #page-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.8s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #page-overlay.active {
+    pointer-events: all;
+    opacity: 1;
+  }
+
+  .page-content {
+    max-width: 680px;
+    padding: 3rem;
+    position: relative;
+  }
+
+  .page-content h1 {
+    font-family: var(--font-display);
+    font-weight: 300;
+    font-size: clamp(2.5rem, 6vw, 4.5rem);
+    color: rgba(255,255,255,0.85);
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    margin-bottom: 1.5rem;
+  }
+
+  .page-content p {
+    font-family: var(--font-mono);
+    font-weight: 300;
+    font-size: 0.7rem;
+    color: rgba(255,255,255,0.3);
+    line-height: 1.9;
+    letter-spacing: 0.03em;
+    max-width: 480px;
+  }
+
+  .page-content .divider {
+    width: 40px;
+    height: 1px;
+    background: rgba(255,255,255,0.08);
+    margin: 2rem 0;
+  }
+
+  .page-back {
+    position: fixed;
+    bottom: 3rem;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--font-mono);
+    font-size: 0.55rem;
+    font-weight: 300;
+    color: rgba(255,255,255,0.12);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    border: none;
+    background: none;
+    cursor: none;
+    padding: 0.8rem 1.5rem;
+    border: 1px solid rgba(255,255,255,0.04);
+    border-radius: 100px;
+    transition: color 0.3s, border-color 0.3s;
+    z-index: 60;
+    display: none;
+  }
+
+  .page-back.visible {
+    display: block;
+  }
+
+  .page-back:hover {
+    color: rgba(255,255,255,0.4);
+    border-color: rgba(255,255,255,0.12);
+  }
+
+  /* ── Corner Chrome ── */
+  .chrome {
+    position: fixed;
+    z-index: 80;
+    font-family: var(--font-mono);
+    font-size: 0.5rem;
+    font-weight: 300;
+    color: rgba(255,255,255,0.04);
+    letter-spacing: 0.15em;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .chrome-tl { top: 2rem; left: 2.5rem; }
+  .chrome-tr { top: 2rem; right: 2.5rem; text-align: right; }
+  .chrome-bl { bottom: 2rem; left: 2.5rem; }
+  .chrome-br { bottom: 2rem; right: 2.5rem; }
+</style>
+</head>
+<body>
+
+<div id="cursor"></div>
+<div id="cursor-ring"></div>
+
+<div id="labels"></div>
+
+<div id="page-overlay">
+  <div class="page-content" id="page-content"></div>
+</div>
+<button class="page-back" id="page-back">Return to surface</button>
+
+<div class="chrome chrome-tl">Terrain v1</div>
+<div class="chrome chrome-tr" id="chrome-coords">0.000 / 0.000</div>
+<div class="chrome chrome-bl" id="chrome-state">Navigating</div>
+<div class="chrome chrome-br" id="chrome-depth">depth 0.00</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════
+//  ZONES
+// ═══════════════════════════════════════════════════════════
+var zones = [
+  {
+    id: 'work', label: 'Work', index: '01',
+    cx: -0.32, cy: 0.22, radius: 0.22,
+    elevation: 0.4,
+    color: [0.3, 0.5, 0.9],
+    content: {
+      title: 'Work',
+      text: 'Selected projects spanning identity systems, spatial interfaces, and generative installations. Each piece is a negotiation between structure and chaos — designed systems that breathe.'
+    }
+  },
+  {
+    id: 'about', label: 'About', index: '02',
+    cx: 0.30, cy: 0.25, radius: 0.20,
+    elevation: 0.3,
+    color: [0.9, 0.4, 0.3],
+    content: {
+      title: 'About',
+      text: 'A design practice rooted in the belief that interfaces should feel like places. We work at the intersection of computational form and human intuition — building things that respond, adapt, and remember.'
+    }
+  },
+  {
+    id: 'lab', label: 'Lab', index: '03',
+    cx: -0.15, cy: -0.28, radius: 0.22,
+    elevation: 0.5,
+    color: [0.2, 0.8, 0.6],
+    content: {
+      title: 'Lab',
+      text: 'Experimental terrain. Prototypes, simulations, generative sketches. Things that don\'t have a client yet. Things that might never. The messy work that makes the clean work possible.'
+    }
+  },
+  {
+    id: 'contact', label: 'Contact', index: '04',
+    cx: 0.32, cy: -0.22, radius: 0.18,
+    elevation: 0.25,
+    color: [0.7, 0.3, 0.8],
+    content: {
+      title: 'Contact',
+      text: 'Open to commissions, collaborations, and interesting problems. If your project needs someone who thinks in systems and builds in code — let\'s talk.'
+    }
+  }
+];
+
+// ═══════════════════════════════════════════════════════════
+//  SETUP
+// ═══════════════════════════════════════════════════════════
+var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0x050508);
+document.body.prepend(renderer.domElement);
+
+var scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x050508, 0.08);
+
+var camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 6, 8);
+camera.lookAt(0, 0, 0);
+
+// ═══════════════════════════════════════════════════════════
+//  MESH
+// ═══════════════════════════════════════════════════════════
+var SEGS = 140;
+var SIZE = 16;
+var geo = new THREE.PlaneGeometry(SIZE, SIZE, SEGS, SEGS);
+geo.rotateX(-Math.PI / 2);
+
+var posAttr = geo.attributes.position;
+var vertCount = posAttr.count;
+
+// Store original Y (all 0) and per-vertex zone info
+var baseY = new Float32Array(vertCount);
+var vertZone = new Int8Array(vertCount); // -1 = no zone
+for (var i = 0; i < vertCount; i++) {
+  baseY[i] = 0;
+  vertZone[i] = -1;
+  var vx = posAttr.getX(i) / (SIZE / 2); // normalized -1..1
+  var vz = posAttr.getZ(i) / (SIZE / 2);
+  for (var z = 0; z < zones.length; z++) {
+    var dx = vx - zones[z].cx;
+    var dz = vz - zones[z].cy;
+    if (Math.sqrt(dx * dx + dz * dz) < zones[z].radius) {
+      vertZone[i] = z;
+      baseY[i] = zones[z].elevation * Math.exp(-((dx * dx + dz * dz) / (zones[z].radius * zones[z].radius)) * 2);
+    }
+  }
+}
+
+// Color attribute
+var colors = new Float32Array(vertCount * 3);
+geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+var mat = new THREE.MeshBasicMaterial({
+  wireframe: true,
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.6,
+});
+
+var mesh = new THREE.Mesh(geo, mat);
+scene.add(mesh);
+
+// ═══════════════════════════════════════════════════════════
+//  NOISE (simple 3D)
+// ═══════════════════════════════════════════════════════════
+function hash(x, y, z) {
+  var n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+  return n - Math.floor(n);
+}
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+function fade(t) { return t * t * t * (t * (t * 6 - 15) + 10); }
+
+function noise3D(x, y, z) {
+  var ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+  var fx = x - ix, fy = y - iy, fz = z - iz;
+  var ux = fade(fx), uy = fade(fy), uz = fade(fz);
+  return lerp(
+    lerp(lerp(hash(ix, iy, iz), hash(ix + 1, iy, iz), ux),
+         lerp(hash(ix, iy + 1, iz), hash(ix + 1, iy + 1, iz), ux), uy),
+    lerp(lerp(hash(ix, iy, iz + 1), hash(ix + 1, iy, iz + 1), ux),
+         lerp(hash(ix, iy + 1, iz + 1), hash(ix + 1, iy + 1, iz + 1), ux), uy),
+    uz
+  ) * 2 - 1;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RIPPLE SYSTEM
+// ═══════════════════════════════════════════════════════════
+var ripples = [];
+var MAX_RIPPLES = 20;
+
+function addRipple(x, z, strength, speed, decay) {
+  ripples.push({ x: x, z: z, time: 0, strength: strength || 0.8, speed: speed || 4, decay: decay || 1.2 });
+  if (ripples.length > MAX_RIPPLES) ripples.shift();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  MOUSE
+// ═══════════════════════════════════════════════════════════
+var mouse = { x: 0, y: 0, sx: 0, sy: 0, worldX: 0, worldZ: 0, prevWorldX: 0, prevWorldZ: 0 };
+var cursorEl = document.getElementById('cursor');
+var cursorRing = document.getElementById('cursor-ring');
+var ringX = window.innerWidth / 2, ringY = window.innerHeight / 2;
+var rawCursorX = window.innerWidth / 2, rawCursorY = window.innerHeight / 2;
+var hoveredZone = -1;
+
+document.addEventListener('mousemove', function(e) {
+  mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  rawCursorX = e.clientX;
+  rawCursorY = e.clientY;
+  cursorEl.style.left = e.clientX + 'px';
+  cursorEl.style.top = e.clientY + 'px';
+});
+
+// Raycast mouse to mesh plane
+var raycaster = new THREE.Raycaster();
+var groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+function updateMouseWorld() {
+  raycaster.setFromCamera(new THREE.Vector2(mouse.sx, mouse.sy), camera);
+  var pt = new THREE.Vector3();
+  raycaster.ray.intersectPlane(groundPlane, pt);
+  if (pt) {
+    mouse.prevWorldX = mouse.worldX;
+    mouse.prevWorldZ = mouse.worldZ;
+    mouse.worldX = pt.x;
+    mouse.worldZ = pt.z;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  LABELS (HTML positioned via 3D projection)
+// ═══════════════════════════════════════════════════════════
+var labelsContainer = document.getElementById('labels');
+var labelEls = [];
+
+zones.forEach(function(z, idx) {
+  var el = document.createElement('div');
+  el.className = 'zone-label';
+  el.innerHTML = '<span class="index">' + z.index + '</span>' + z.label;
+  el.dataset.zone = idx;
+  labelsContainer.appendChild(el);
+  labelEls.push(el);
+
+  el.addEventListener('mouseenter', function() {
+    hoveredZone = idx;
+    document.body.classList.add('hovering-zone');
+  });
+  el.addEventListener('mouseleave', function() {
+    hoveredZone = -1;
+    document.body.classList.remove('hovering-zone');
+  });
+  el.addEventListener('click', function(e) {
+    e.stopPropagation();
+    if (appState === 'nav') triggerTransition(idx);
+  });
+});
+
+function updateLabels(t) {
+  zones.forEach(function(z, idx) {
+    // 3D position of zone center
+    var wx = z.cx * (SIZE / 2);
+    var wz = -z.cy * (SIZE / 2);
+    var wy = z.elevation * 0.6 + Math.sin(t * 0.5 + idx * 1.5) * 0.15 + 0.5;
+
+    var vec = new THREE.Vector3(wx, wy, wz);
+    vec.project(camera);
+
+    var x = (vec.x * 0.5 + 0.5) * window.innerWidth;
+    var y = (-vec.y * 0.5 + 0.5) * window.innerHeight;
+
+    // Subtle drift
+    x += Math.sin(t * 0.3 + idx * 2) * 8;
+    y += Math.cos(t * 0.25 + idx * 1.7) * 5;
+
+    var el = labelEls[idx];
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.transform = 'translate(-50%, -50%)';
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  STATE MACHINE
+// ═══════════════════════════════════════════════════════════
+var appState = 'nav'; // nav | transition-out | page | transition-in
+var transitionZone = -1;
+var transitionTime = 0;
+var TRANSITION_DURATION = 2.0;
+var transitionOrigin = { x: 0, z: 0 };
+
+var pageOverlay = document.getElementById('page-overlay');
+var pageContent = document.getElementById('page-content');
+var pageBack = document.getElementById('page-back');
+
+function triggerTransition(zoneIdx) {
+  if (appState !== 'nav') return;
+  appState = 'transition-out';
+  transitionZone = zoneIdx;
+  transitionTime = 0;
+  transitionOrigin.x = zones[zoneIdx].cx * (SIZE / 2);
+  transitionOrigin.z = -zones[zoneIdx].cy * (SIZE / 2);
+
+  // Big ripple from zone center
+  addRipple(transitionOrigin.x, transitionOrigin.z, 3.0, 6, 0.5);
+
+  // Hide labels
+  labelEls.forEach(function(el) { el.classList.remove('visible'); });
+
+  document.getElementById('chrome-state').textContent = 'Descending';
+}
+
+function triggerReturn() {
+  if (appState !== 'page') return;
+  appState = 'transition-in';
+  transitionTime = 0;
+  pageOverlay.classList.remove('active');
+  pageBack.classList.remove('visible');
+
+  // Ripple on return
+  addRipple(0, 0, 2.0, 5, 0.8);
+
+  document.getElementById('chrome-state').textContent = 'Ascending';
+}
+
+pageBack.addEventListener('click', function(e) {
+  e.stopPropagation();
+  triggerReturn();
+});
+
+// Click on canvas for back (when on page)
+document.addEventListener('click', function() {
+  if (appState === 'nav') {
+    // Add small ripple at mouse position
+    addRipple(mouse.worldX, mouse.worldZ, 0.6, 4, 1.5);
+  }
+});
+
+// ═══════════════════════════════════════════════════════════
+//  PAGE CONTENT
+// ═══════════════════════════════════════════════════════════
+var pageData = {};
+zones.forEach(function(z) {
+  pageData[z.id] = z.content;
+});
+
+function showPageContent(zoneIdx) {
+  var z = zones[zoneIdx];
+  var data = pageData[z.id];
+  pageContent.innerHTML =
+    '<h1>' + data.title + '</h1>' +
+    '<div class="divider"></div>' +
+    '<p>' + data.text + '</p>';
+  pageOverlay.classList.add('active');
+  pageBack.classList.add('visible');
+  appState = 'page';
+  document.getElementById('chrome-state').textContent = z.label;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  VERTEX UPDATE
+// ═══════════════════════════════════════════════════════════
+function updateVertices(t, dt) {
+  var half = SIZE / 2;
+
+  // Transition easing
+  var transProgress = 0;
+  if (appState === 'transition-out') {
+    transitionTime += dt;
+    transProgress = Math.min(transitionTime / TRANSITION_DURATION, 1.0);
+    var eased = transProgress * transProgress * (3 - 2 * transProgress); // smoothstep
+
+    if (transProgress >= 1.0) {
+      showPageContent(transitionZone);
+    }
+  } else if (appState === 'transition-in') {
+    transitionTime += dt;
+    transProgress = 1.0 - Math.min(transitionTime / (TRANSITION_DURATION * 0.7), 1.0);
+    if (transitionTime >= TRANSITION_DURATION * 0.7) {
+      appState = 'nav';
+      transitionZone = -1;
+      // Show labels again
+      setTimeout(function() {
+        labelEls.forEach(function(el) { el.classList.add('visible'); });
+      }, 300);
+      document.getElementById('chrome-state').textContent = 'Navigating';
+    }
+  }
+
+  // Update ripples
+  for (var r = ripples.length - 1; r >= 0; r--) {
+    ripples[r].time += dt;
+    if (ripples[r].time > 5) { ripples.splice(r, 1); }
+  }
+
+  // Mouse disturbance: continuous micro-ripples from movement
+  var mouseSpeed = Math.sqrt(
+    Math.pow(mouse.worldX - mouse.prevWorldX, 2) +
+    Math.pow(mouse.worldZ - mouse.prevWorldZ, 2)
+  );
+  if (mouseSpeed > 0.02 && appState === 'nav') {
+    if (Math.random() < 0.3) {
+      addRipple(mouse.worldX, mouse.worldZ, Math.min(mouseSpeed * 2, 0.4), 3, 2.5);
+    }
+  }
+
+  var maxDisp = 0;
+
+  for (var i = 0; i < vertCount; i++) {
+    var vx = posAttr.getX(i);
+    var vz = posAttr.getZ(i);
+    var nx = vx / half; // -1..1
+    var nz = vz / half;
+
+    // ── Ambient noise ──
+    var ambient = noise3D(vx * 0.15 + t * 0.08, t * 0.05, vz * 0.15) * 0.3;
+    ambient += noise3D(vx * 0.3 + t * 0.12, t * 0.08, vz * 0.3 + t * 0.06) * 0.15;
+
+    // ── Zone elevation ──
+    var zoneElev = baseY[i];
+
+    // ── Ripple displacement ──
+    var rippleDisp = 0;
+    for (var r = 0; r < ripples.length; r++) {
+      var rp = ripples[r];
+      var rdx = vx - rp.x;
+      var rdz = vz - rp.z;
+      var rdist = Math.sqrt(rdx * rdx + rdz * rdz);
+      var wavePos = rp.time * rp.speed;
+      var waveDist = rdist - wavePos;
+      var envelope = Math.exp(-rdist * 0.15) * Math.exp(-rp.time * rp.decay);
+      rippleDisp += Math.sin(waveDist * 3.0) * envelope * rp.strength;
+    }
+
+    // ── Mouse proximity gentle push ──
+    var mdx = vx - mouse.worldX;
+    var mdz = vz - mouse.worldZ;
+    var mDist = Math.sqrt(mdx * mdx + mdz * mdz);
+    var mousePush = 0;
+    if (appState === 'nav') {
+      mousePush = Math.exp(-mDist * 0.6) * 0.25;
+    }
+
+    // ── Transition effect ──
+    var transDisp = 0;
+    if (appState === 'transition-out' || appState === 'transition-in') {
+      var eased = transProgress * transProgress * (3 - 2 * transProgress);
+
+      // Distance from transition origin
+      var tdx = vx - transitionOrigin.x;
+      var tdz = vz - transitionOrigin.z;
+      var tDist = Math.sqrt(tdx * tdx + tdz * tdz);
+
+      // Expanding wave of disruption
+      var waveFront = eased * 14;
+      var distFromFront = tDist - waveFront;
+
+      if (appState === 'transition-out') {
+        // Behind the wave: vertices get pulled down
+        if (distFromFront < 0) {
+          var behind = Math.min(-distFromFront * 0.3, 1.0);
+          transDisp = -behind * 4.0 * eased;
+          // Add turbulence
+          transDisp += noise3D(vx * 0.5 + t * 2, t * 3, vz * 0.5) * behind * 2.0 * eased;
+        }
+        // At the wave front: spike up
+        if (Math.abs(distFromFront) < 1.5) {
+          transDisp += Math.exp(-distFromFront * distFromFront * 0.5) * (1.0 - eased) * 3.0;
+        }
+      } else {
+        // transition-in: reverse
+        var revEased = transProgress;
+        if (tDist < waveFront) {
+          transDisp = -revEased * 3.0;
+          transDisp += noise3D(vx * 0.5 + t * 2, t * 3, vz * 0.5) * revEased * 1.5;
+        }
+      }
+    }
+
+    // ── Combine ──
+    var totalY = ambient + zoneElev + rippleDisp + mousePush + transDisp;
+
+    // Edge fade
+    var edgeFade = 1.0 - Math.max(Math.abs(nx), Math.abs(nz));
+    edgeFade = Math.max(edgeFade, 0);
+    edgeFade = edgeFade * edgeFade;
+    totalY *= edgeFade * 0.8 + 0.2;
+
+    posAttr.setY(i, totalY);
+
+    if (Math.abs(totalY) > maxDisp) maxDisp = Math.abs(totalY);
+
+    // ── Color: topographic ──
+    var height = totalY;
+    var zIdx = vertZone[i];
+
+    var cr, cg, cb;
+
+    if (zIdx >= 0 && (appState === 'nav' || appState === 'transition-in')) {
+      var zc = zones[zIdx].color;
+      var intensity = 0.08 + Math.abs(height) * 0.12;
+      cr = zc[0] * intensity;
+      cg = zc[1] * intensity;
+      cb = zc[2] * intensity;
+    } else {
+      // Topographic: dark base, contour lines at height intervals
+      var base = 0.03 + Math.abs(height) * 0.04;
+      // Contour lines
+      var contour = Math.abs(Math.sin(height * 8.0));
+      contour = Math.pow(contour, 20.0) * 0.15;
+
+      cr = base * 0.6 + contour * 0.4;
+      cg = base * 0.7 + contour * 0.6;
+      cb = base + contour;
+    }
+
+    // Mouse proximity highlight
+    if (appState === 'nav' && mDist < 2.5) {
+      var prox = Math.exp(-mDist * 0.8) * 0.08;
+      cr += prox * 0.5;
+      cg += prox * 0.6;
+      cb += prox;
+    }
+
+    // Ripple color pulse
+    if (Math.abs(rippleDisp) > 0.05) {
+      var pulse = Math.abs(rippleDisp) * 0.15;
+      cr += pulse * 0.3;
+      cg += pulse * 0.5;
+      cb += pulse;
+    }
+
+    colors[i * 3] = cr;
+    colors[i * 3 + 1] = cg;
+    colors[i * 3 + 2] = cb;
+  }
+
+  posAttr.needsUpdate = true;
+  geo.attributes.color.needsUpdate = true;
+  geo.computeVertexNormals();
+
+  return maxDisp;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CAMERA
+// ═══════════════════════════════════════════════════════════
+var camBase = { x: 0, y: 6, z: 8 };
+var camTarget = { x: 0, y: 6, z: 8 };
+var camCurrent = { x: 0, y: 6, z: 8 };
+
+function updateCamera(t) {
+  if (appState === 'nav') {
+    camTarget.x = mouse.sx * 1.5;
+    camTarget.y = 6 + Math.sin(t * 0.1) * 0.3;
+    camTarget.z = 8 + mouse.sy * -0.5;
+  } else if (appState === 'transition-out' || appState === 'page') {
+    var z = zones[transitionZone];
+    camTarget.x = z.cx * (SIZE / 2) * 0.3;
+    camTarget.y = 9;
+    camTarget.z = 4;
+  } else if (appState === 'transition-in') {
+    camTarget.x = 0;
+    camTarget.y = 6;
+    camTarget.z = 8;
+  }
+
+  camCurrent.x += (camTarget.x - camCurrent.x) * 0.02;
+  camCurrent.y += (camTarget.y - camCurrent.y) * 0.02;
+  camCurrent.z += (camTarget.z - camCurrent.z) * 0.02;
+
+  camera.position.set(camCurrent.x, camCurrent.y, camCurrent.z);
+  camera.lookAt(camCurrent.x * 0.3, 0, -1);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  HUD
+// ═══════════════════════════════════════════════════════════
+var chromeCoords = document.getElementById('chrome-coords');
+var chromeDepth = document.getElementById('chrome-depth');
+
+function updateHUD() {
+  chromeCoords.textContent = (mouse.worldX / (SIZE / 2)).toFixed(3) + ' / ' + (mouse.worldZ / (SIZE / 2)).toFixed(3);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CURSOR
+// ═══════════════════════════════════════════════════════════
+function updateCursor() {
+  ringX += (rawCursorX - ringX) * 0.07;
+  ringY += (rawCursorY - ringY) * 0.07;
+  cursorRing.style.left = ringX + 'px';
+  cursorRing.style.top = ringY + 'px';
+}
+
+// ═══════════════════════════════════════════════════════════
+//  MAIN LOOP
+// ═══════════════════════════════════════════════════════════
+var clock = new THREE.Clock();
+var started = false;
+
+function animate() {
+  requestAnimationFrame(animate);
+  var dt = Math.min(clock.getDelta(), 0.05);
+  var t = clock.getElapsedTime();
+
+  mouse.sx += (mouse.x - mouse.sx) * 0.05;
+  mouse.sy += (mouse.y - mouse.sy) * 0.05;
+
+  updateMouseWorld();
+  var maxD = updateVertices(t, dt);
+  updateCamera(t);
+
+  chromeDepth.textContent = 'depth ' + maxD.toFixed(2);
+
+  if (appState === 'nav') {
+    updateLabels(t);
+  }
+
+  renderer.render(scene, camera);
+  updateCursor();
+  updateHUD();
+
+  // Fade in labels on first load
+  if (!started && t > 0.8) {
+    started = true;
+    labelEls.forEach(function(el, i) {
+      setTimeout(function() { el.classList.add('visible'); }, i * 200);
+    });
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RESIZE
+// ═══════════════════════════════════════════════════════════
+window.addEventListener('resize', function() {
+  var w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+
+animate();
+</script>
+</body>
+</html>
