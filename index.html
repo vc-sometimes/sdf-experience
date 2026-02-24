@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Three.js UI Components</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700&family=IBM+Plex+Mono:wght@300;400&display=swap');
+
+  :root {
+    --bg: #0a0a0b;
+    --card: #111113;
+    --card-border: rgba(255,255,255,0.04);
+    --text: rgba(255,255,255,0.85);
+    --text-dim: rgba(255,255,255,0.35);
+    --text-ghost: rgba(255,255,255,0.12);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  header {
+    padding: 3rem 3.5rem 0;
+    margin-bottom: 2.5rem;
+  }
+
+  header h1 {
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: clamp(1.8rem, 4vw, 2.8rem);
+    letter-spacing: -0.03em;
+    margin-bottom: 0.6rem;
+    background: linear-gradient(135deg, #fff 0%, rgba(255,255,255,0.5) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  header p {
+    font-size: 0.72rem;
+    font-weight: 300;
+    color: var(--text-dim);
+    letter-spacing: 0.06em;
+    max-width: 480px;
+    line-height: 1.7;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 1.25rem;
+    padding: 0 3.5rem 4rem;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    overflow: hidden;
+    position: relative;
+    transition: border-color 0.4s, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .card:hover {
+    border-color: rgba(255,255,255,0.08);
+    transform: translateY(-2px);
+  }
+
+  .card canvas {
+    width: 100%;
+    height: 280px;
+    display: block;
+    cursor: crosshair;
+  }
+
+  .card-info {
+    padding: 1.1rem 1.4rem 1.3rem;
+    border-top: 1px solid var(--card-border);
+  }
+
+  .card-info h3 {
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+    font-size: 0.85rem;
+    letter-spacing: -0.01em;
+    margin-bottom: 0.35rem;
+  }
+
+  .card-info p {
+    font-size: 0.6rem;
+    font-weight: 300;
+    color: var(--text-dim);
+    letter-spacing: 0.04em;
+    line-height: 1.6;
+  }
+
+  .card-tag {
+    display: inline-block;
+    font-size: 0.5rem;
+    font-weight: 400;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-ghost);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 100px;
+    padding: 0.2rem 0.6rem;
+    margin-top: 0.6rem;
+  }
+
+  .click-hint {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    font-size: 0.48rem;
+    font-weight: 300;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-ghost);
+    background: rgba(0,0,0,0.5);
+    backdrop-filter: blur(8px);
+    padding: 0.3rem 0.6rem;
+    border-radius: 6px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .card:hover .click-hint { opacity: 1; }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.06); border-radius: 3px; }
+
+  @media (max-width: 860px) {
+    header { padding: 2rem 1.5rem 0; }
+    .grid { grid-template-columns: 1fr; padding: 0 1.5rem 3rem; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Three.js UI Interactions</h1>
+  <p>Nine component-level concepts for embedding 3D into product interfaces. Each runs in its own renderer. Hover and click to interact.</p>
+</header>
+
+<div class="grid" id="grid"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════
+//  UTILITIES
+// ═══════════════════════════════════════════════════════════
+function createRenderer(canvas) {
+  const r = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+  r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  return r;
+}
+
+function getMouseLocal(canvas, e) {
+  var rect = canvas.getBoundingClientRect();
+  return {
+    x: ((e.clientX - rect.left) / rect.width) * 2 - 1,
+    y: -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    nx: (e.clientX - rect.left) / rect.width,
+    ny: (e.clientY - rect.top) / rect.height,
+  };
+}
+
+// snoise GLSL chunk reused across shaders
+var snoiseGLSL = `
+  vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+  vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+  vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+  vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+  float snoise(vec3 v){
+    const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1.0,2.0);
+    vec3 i=floor(v+dot(v,C.yyy));vec3 x0=v-i+dot(i,C.xxx);
+    vec3 g=step(x0.yzx,x0.xyz);vec3 l=1.0-g;
+    vec3 i1=min(g.xyz,l.zxy);vec3 i2=max(g.xyz,l.zxy);
+    vec3 x1=x0-i1+C.xxx;vec3 x2=x0-i2+C.yyy;vec3 x3=x0-D.yyy;
+    i=mod289(i);
+    vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
+    float n_=0.142857142857;vec3 ns=n_*D.wyz-D.xzx;
+    vec4 j=p-49.0*floor(p*ns.z*ns.z);
+    vec4 x_=floor(j*ns.z);vec4 y_=floor(j-7.0*x_);
+    vec4 x=x_*ns.x+ns.yyyy;vec4 y=y_*ns.x+ns.yyyy;
+    vec4 h=1.0-abs(x)-abs(y);
+    vec4 b0=vec4(x.xy,y.xy);vec4 b1=vec4(x.zw,y.zw);
+    vec4 s0=floor(b0)*2.0+1.0;vec4 s1=floor(b1)*2.0+1.0;
+    vec4 sh=-step(h,vec4(0.0));
+    vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+    vec3 p0=vec3(a0.xy,h.x);vec3 p1=vec3(a0.zw,h.y);vec3 p2=vec3(a1.xy,h.z);vec3 p3=vec3(a1.zw,h.w);
+    vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+    p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+    vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0);
+    m=m*m;return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+  }
+`;
+
+// ═══════════════════════════════════════════════════════════
+//  CARD DEFINITIONS
+// ═══════════════════════════════════════════════════════════
+var cards = [
+  { id:'blob', title:'Mesh Gradient Blob', desc:'Soft, morphing organic shape with animated gradient. Ambient background element for hero sections.', tag:'ambient', hint:'' },
+  { id:'orb', title:'Floating Glossy Orb', desc:'Reflective sphere that follows cursor with spring physics. Living accent for dashboards.', tag:'interactive', hint:'hover to attract' },
+  { id:'terrain', title:'Wireframe Terrain', desc:'Undulating noise-driven landscape. Subtle generative background for data sections.', tag:'ambient', hint:'' },
+  { id:'liquid', title:'Liquid Fill Sphere', desc:'Credit balance visualized as a filling liquid sphere. Data-driven 3D indicator.', tag:'data', hint:'' },
+  { id:'tilt', title:'Card Tilt Parallax', desc:'Layered card with perspective tilt following mouse. Depth effect for feature cards.', tag:'interactive', hint:'hover to tilt' },
+  { id:'constellation', title:'Particle Constellation', desc:'Sparse dots connected by proximity lines. Clean, techy section background.', tag:'ambient', hint:'hover to attract' },
+  { id:'torus', title:'Iridescent Ring', desc:'Slowly rotating torus with shifting prismatic material. Status badge or loading state.', tag:'decorative', hint:'' },
+  { id:'ripple', title:'Button Ripple Mesh', desc:'Click triggers a 3D wave propagation on a plane surface. Tactile button feedback.', tag:'feedback', hint:'click to ripple' },
+  { id:'vortex', title:'Confirmation Vortex', desc:'Particles implode and dissolve on trigger. Dramatic weight for destructive actions.', tag:'feedback', hint:'click to trigger' },
+];
+
+var grid = document.getElementById('grid');
+cards.forEach(function(c) {
+  var card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML =
+    '<canvas id="canvas-' + c.id + '"></canvas>' +
+    (c.hint ? '<div class="click-hint">' + c.hint + '</div>' : '') +
+    '<div class="card-info"><h3>' + c.title + '</h3><p>' + c.desc + '</p><span class="card-tag">' + c.tag + '</span></div>';
+  grid.appendChild(card);
+});
+
+// ═══════════════════════════════════════════════════════════
+//  1. MESH GRADIENT BLOB
+// ═══════════════════════════════════════════════════════════
+function initBlob() {
+  var canvas = document.getElementById('canvas-blob');
+  var renderer = createRenderer(canvas);
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(45, canvas.clientWidth / canvas.clientHeight, 0.1, 100);
+  camera.position.z = 4;
+
+  var geo = new THREE.IcosahedronGeometry(1.3, 64);
+  var mat = new THREE.ShaderMaterial({
+    vertexShader: snoiseGLSL + `
+      uniform float uTime;
+      varying vec3 vNormal;
+      varying vec3 vPosition;
+      varying float vDisp;
+      void main(){
+        float n = snoise(normal*1.5+uTime*0.3)*0.3 + snoise(normal*3.0+uTime*0.2)*0.15;
+        vec3 pos = position + normal*n;
+        vDisp = n; vNormal = normalize(normalMatrix*normal); vPosition = pos;
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(pos,1.0);
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec3 vNormal; varying vec3 vPosition; varying float vDisp;
+      void main(){
+        float t = uTime*0.15;
+        vec3 c1=vec3(0.40,0.20,0.85); vec3 c2=vec3(0.10,0.60,0.90);
+        vec3 c3=vec3(0.85,0.25,0.55); vec3 c4=vec3(0.15,0.80,0.60);
+        float m = vDisp*3.0+t;
+        vec3 col = mix(c1,c2,sin(m)*0.5+0.5);
+        col = mix(col,c3,sin(m*0.7+2.0)*0.5+0.5);
+        col = mix(col,c4,sin(m*0.5+4.0)*0.3+0.3);
+        vec3 light = normalize(vec3(1.0,1.0,1.0));
+        float diff = dot(vNormal,light)*0.5+0.5;
+        col *= 0.6+diff*0.5;
+        vec3 viewDir = normalize(cameraPosition-vPosition);
+        float fresnel = pow(1.0-max(dot(vNormal,viewDir),0.0),3.0);
+        col += vec3(0.3,0.2,0.6)*fresnel*0.6;
+        gl_FragColor = vec4(col,1.0);
+      }`,
+    uniforms: { uTime: { value: 0 } },
+  });
+
+  var mesh = new THREE.Mesh(geo, mat);
+  scene.add(mesh);
+
+  return function(t) {
+    mat.uniforms.uTime.value = t;
+    mesh.rotation.y = t*0.1;
+    mesh.rotation.x = Math.sin(t*0.15)*0.2;
+    var w=canvas.clientWidth, h=canvas.clientHeight;
+    renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix();
+    renderer.render(scene,camera);
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  2. FLOATING GLOSSY ORB
+// ═══════════════════════════════════════════════════════════
+function initOrb() {
+  var canvas = document.getElementById('canvas-orb');
+  var renderer = createRenderer(canvas);
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(45, canvas.clientWidth/canvas.clientHeight, 0.1, 100);
+  camera.position.z = 4;
+
+  // Environment sphere
+  var bgGeo = new THREE.SphereGeometry(20,16,16);
+  var bgMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: 'varying vec3 vP; void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader: 'varying vec3 vP;void main(){float y=normalize(vP).y;vec3 col=mix(vec3(0.02,0.02,0.04),vec3(0.08,0.06,0.15),y*0.5+0.5);col=mix(col,vec3(0.12,0.04,0.08),abs(normalize(vP).x)*0.3);gl_FragColor=vec4(col,1.0);}',
+  });
+  scene.add(new THREE.Mesh(bgGeo, bgMat));
+
+  // Color accent lights in env
+  var lg = new THREE.SphereGeometry(0.5,8,8);
+  var l1 = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({color:0x6644ff}));
+  l1.position.set(3,2,-3); scene.add(l1);
+  var l2 = new THREE.Mesh(lg.clone(), new THREE.MeshBasicMaterial({color:0xff3366}));
+  l2.position.set(-3,-1,2); scene.add(l2);
+  var l3 = new THREE.Mesh(lg.clone(), new THREE.MeshBasicMaterial({color:0x22ccaa}));
+  l3.position.set(0,-3,-2); scene.add(l3);
+
+  // Env map via CubeCamera
+  var cubeRT = new THREE.WebGLCubeRenderTarget(128);
+  var cubeCam = new THREE.CubeCamera(0.1, 100, cubeRT);
+
+  var orbGeo = new THREE.SphereGeometry(0.8,64,64);
+  var orbMat = new THREE.MeshStandardMaterial({
+    roughness: 0.05, metalness: 0.9, envMap: cubeRT.texture, envMapIntensity: 2.0, color: 0x888899,
+  });
+  var orb = new THREE.Mesh(orbGeo, orbMat);
+  scene.add(orb);
+
+  scene.add(new THREE.AmbientLight(0x222233, 0.5));
+  var dl = new THREE.DirectionalLight(0xffffff, 1);
+  dl.position.set(3,3,3); scene.add(dl);
+
+  var tgtX=0, tgtY=0, curX=0, curY=0;
+  canvas.addEventListener('mousemove', function(e) {
+    var m=getMouseLocal(canvas,e); tgtX=m.x*1.2; tgtY=m.y*1.0;
+  });
+  canvas.addEventListener('mouseleave', function() { tgtX=0; tgtY=0; });
+
+  return function(t) {
+    curX += (tgtX-curX)*0.04; curY += (tgtY-curY)*0.04;
+    orb.position.x = curX + Math.sin(t*0.8)*0.05;
+    orb.position.y = curY + Math.cos(t*0.6)*0.08;
+    l1.position.x=Math.sin(t*0.3)*4; l1.position.z=Math.cos(t*0.3)*4;
+    l2.position.y=Math.sin(t*0.4)*3; l3.position.z=Math.cos(t*0.25)*4;
+    orb.visible=false; cubeCam.position.copy(orb.position); cubeCam.update(renderer,scene); orb.visible=true;
+    var w=canvas.clientWidth, h=canvas.clientHeight;
+    renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix();
+    renderer.render(scene,camera);
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  3. WIREFRAME TERRAIN
+// ═══════════════════════════════════════════════════════════
+function initTerrain() {
+  var canvas = document.getElementById('canvas-terrain');
+  var renderer = createRenderer(canvas);
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(50, canvas.clientWidth/canvas.clientHeight, 0.1, 100);
+  camera.position.set(0,3,5); camera.lookAt(0,0,0);
+
+  var geo = new THREE.PlaneGeometry(12,8,80,60);
+  geo.rotateX(-Math.PI/2.2);
+  var mat = new THREE.ShaderMaterial({
+    wireframe: true, transparent: true,
+    vertexShader: snoiseGLSL + `
+      uniform float uTime; varying float vH; varying float vD;
+      void main(){
+        vec3 pos=position;
+        float n=snoise(vec3(pos.x*0.4+uTime*0.12,pos.z*0.4,uTime*0.08));
+        n+=snoise(vec3(pos.x*0.8,pos.z*0.8+uTime*0.1,uTime*0.05))*0.5;
+        pos.y+=n*0.8; vH=n; vD=length(pos.xz);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.0);
+      }`,
+    fragmentShader: `
+      varying float vH; varying float vD;
+      void main(){
+        vec3 col=mix(vec3(0.08,0.12,0.25),vec3(0.25,0.55,0.70),vH*0.8+0.5);
+        float fade=1.0-smoothstep(2.0,6.5,vD);
+        gl_FragColor=vec4(col,fade*0.5);
+      }`,
+    uniforms: { uTime:{value:0} },
+  });
+  scene.add(new THREE.Mesh(geo,mat));
+
+  return function(t) {
+    mat.uniforms.uTime.value=t;
+    var w=canvas.clientWidth,h=canvas.clientHeight;
+    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+    renderer.render(scene,camera);
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  4. LIQUID FILL SPHERE
+// ═══════════════════════════════════════════════════════════
+function initLiquid() {
+  var canvas = document.getElementById('canvas-liquid');
+  var renderer = createRenderer(canvas);
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(45, canvas.clientWidth/canvas.clientHeight, 0.1, 100);
+  camera.position.z = 4;
+
+  var geo = new THREE.SphereGeometry(1.2,64,64);
+  var mat = new THREE.ShaderMaterial({
+    transparent: true,
+    vertexShader: `
+      varying vec3 vNormal; varying vec3 vPos; varying vec3 vWP;
+      void main(){
+        vNormal=normalize(normalMatrix*normal); vPos=position; vWP=(modelMatrix*vec4(position,1.0)).xyz;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+      }`,
+    fragmentShader: `
+      uniform float uTime; uniform float uFill;
+      varying vec3 vNormal; varying vec3 vPos; varying vec3 vWP;
+      void main(){
+        float fillLine=(uFill*2.0-1.0)*1.2;
+        float wave=sin(vPos.x*6.0+uTime*2.5)*0.04+sin(vPos.z*5.0+uTime*2.0)*0.03;
+        float fill=smoothstep(fillLine-0.08,fillLine+0.08,vPos.y+wave);
+        vec3 viewDir=normalize(cameraPosition-vWP);
+        float fresnel=pow(1.0-max(dot(vNormal,viewDir),0.0),3.0);
+        vec3 shellCol=vec3(0.15,0.18,0.25); float shellAlpha=0.12+fresnel*0.4;
+        vec3 liqCol=mix(vec3(0.15,0.5,0.95),vec3(0.3,0.7,1.0),vPos.y*0.5+0.5);
+        liqCol+=vec3(0.1,0.05,0.2)*fresnel;
+        vec3 light=normalize(vec3(1.0,1.0,0.5));
+        float diff=dot(vNormal,light)*0.5+0.5;
+        float spec=pow(max(dot(reflect(-light,vNormal),viewDir),0.0),64.0);
+        vec3 col=mix(liqCol*(0.7+diff*0.5)+spec*0.6,shellCol+spec*0.3,fill);
+        float alpha=mix(0.85,shellAlpha,fill);
+        float lineGlow=exp(-abs(vPos.y+wave-fillLine)*30.0);
+        col+=vec3(0.3,0.6,1.0)*lineGlow*0.8;
+        gl_FragColor=vec4(col,alpha);
+      }`,
+    uniforms: { uTime:{value:0}, uFill:{value:0.65} },
+  });
+  var sphere = new THREE.Mesh(geo,mat);
+  scene.add(sphere);
+
+  return function(t) {
+    mat.uniforms.uTime.value=t;
+    sphere.rotation.y=t*0.15;
+    mat.uniforms.uFill.value=0.65+Math.sin(t*0.5)*0.03;
+    var w=canvas.clientWidth,h=canvas.clientHeight;
+    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+    renderer.render(scene,camera);
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  5. CARD TILT PARALLAX
+// ═══════════════════════════════════════════════════════════
+function initTilt() {
+  var canvas = document.getElementById('canvas-tilt');
+  var renderer = createRenderer(canvas);
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(45, canvas.clientWidth/canvas.clientHeight, 0.1, 100);
+  camera.position.z = 4;
+
+  var group = new THREE.Group();
+  var layerData = [
+    {z:0, color:0x1a1a2e, w:2, h:2.6, yOff:0},
+    {z:0.08, color:0x222244, w:1.6, h:0.25, yOff:0.9},
+    {z:0.12, color:0x6644cc, w:1.2, h:0.12, yOff:0.55},
+    {z:0.18, color:0x334455, w:1.6, h:0.8, yOff:-0.2},
+    {z:0.25, color:0x8855ff, w:0.4, h:0.4, yOff:-1.0, xOff:0.5},
+  ];
+  var layers = [];
+
+  layerData.forEach(function(l) {
+    var g = new THREE.BoxGeometry(l.w, l.h, 0.03);
+    var m = new THREE.MeshPhysicalMaterial({color:l.color, roughness:0.5, metalness:0.1, transparent:true, opacity:0.9});
+    var mesh = new THREE.Mesh(g,m);
+    mesh.position.z = l.z;
+    mesh.position.y = l.yOff || 0;
+    mesh.position.x = l.xOff || 0;
+    layers.push(mesh);
+    group.add(mesh);
+  });
+
+  scene.add(group);
+  scene.add(new THREE.AmbientLight(0x334466, 0.8));
+  var dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(2,2,3); scene.add(dl);
+  var pl = new THREE.PointLight(0x6644ff, 1, 8); pl.position.set(-1,1,2); scene.add(pl);
+
+  var tiltX=0, tiltY=0, tx=0, ty=0;
+  canvas.addEventListener('mousemove', function(e) {
+    var m=getMouseLocal(canvas,e); tx=m.x*0.3; ty=m.y*0.25;
+  });
+  canvas.addEventListener('mouseleave', function(){ tx=0; ty=0; });
+
+  return function(t) {
+    tiltX+=(tx-tiltX)*0.06; tiltY+=(ty-tiltY)*0.06;
+    group.rotation.y=tiltX; group.rotation.x=-tiltY;
+    layers.forEach(function(l,i) {
+      var d=layerData[i];
+      l.position.x = (d.xOff||0) + tiltX*d.z*3;
+      l.position.y = (d.yOff||0) + tiltY*d.z*3;
+    });
+    var w=canvas.clientWidth,h=canvas.clientHeight;
+    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+    renderer.render(scene,camera);
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  6. PARTICLE CONSTELLATION
+// ═══════════════════════════════════════════════════════════
+function initConstellation() {
+  var canvas = document.getElementById('canvas-constellation');
+  var renderer = createRenderer(canvas);
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(50, canvas.clientWidth/canvas.clientHeight, 0.1, 100);
+  camera.position.z = 5;
+
+  var COUNT = 100;
+  var CONN = 1.6;
+  var parts = [], vels = [];
+  var dotGeo = new THREE.BufferGeometry();
+  var dotPos = new Float32Array(COUNT*3);
+
+  for (var i=0; i<COUNT; i++) {
+    var x=(Math.random()-0.5)*8, y=(Math.random()-0.5)*5, z=(Math.random()-0.5)*3;
+    dotPos[i*3]=x; dotPos[i*3+1]=y; dotPos[i*3+2]=z;
+    parts.push({x:x,y:y,z:z});
+    vels.push({x:(Math.random()-0.5)*0.003, y:(Math.random()-0.5)*0.003, z:(Math.random()-0.5)*0.001});
+  }
+  dotGeo.setAttribute('position', new THREE.BufferAttribute(dotPos,3));
+  var dotMat = new THREE.PointsMaterial({size:0.06, color:0x6688bb, transparent:true, opacity:0.8, blending:THREE.AdditiveBlending, depthWrite:false});
+  scene.add(new THREE.Points(dotGeo, dotMat));
+
+  var maxL = COUNT*COUNT/2;
+  var lineGeo = new THREE.BufferGeometry();
+  var linePos = new Float32Array(maxL*6);
+  var lineCol = new Float32Array(maxL*6);
+  lineGeo.setAttribute('position', new THREE.BufferAttribute(linePos,3));
+  lineGeo.setAttribute('color', new THREE.BufferAttribute(lineCol,3));
+  lineGeo.setDrawRange(0,0);
+  var lineMat = new THREE.LineBasicMaterial({vertexColors:true, transparent:true, opacity:0.4, blending:THREE.AdditiveBlending, depthWrite:false});
+  var lines = new THREE.LineSegments(lineGeo, lineMat);
+  scene.add(lines);
+
+  var mX=0, mY=0;
+  canvas.addEventListener('mousemove', function(e) { var m=getMouseLocal(canvas,e); mX=m.x*4; mY=m.y*2.5; });
+  canvas.addEventListener('mouseleave', function(){ mX=999; mY=999; });
+
+  return function(t) {
+    var li=0;
+    for (var i=0;i<COUNT;i++) {
+      var p=parts[i], v=vels[i];
+      p.x+=v.x; p.y+=v.y; p.z+=v.z;
+      var dx=mX-p.x, dy=mY-p.y, md=Math.sqrt(dx*dx+dy*dy);
+      if(md<2.5){var f=(2.5-md)*0.0003; p.x+=dx*f; p.y+=dy*f;}
+      if(p.x>4||p.x<-4)v.x*=-1; if(p.y>2.5||p.y<-2.5)v.y*=-1; if(p.z>1.5||p.z<-1.5)v.z*=-1;
+      dotPos[i*3]=p.x; dotPos[i*3+1]=p.y; dotPos[i*3+2]=p.z;
+    }
+    for(var i=0;i<COUNT;i++){
+      for(var j=i+1;j<COUNT;j++){
+        var pi=parts[i],pj=parts[j];
+        var dx=pi.x-pj.x,dy=pi.y-pj.y,dz=pi.z-pj.z;
+        var dist=Math.sqrt(dx*dx+dy*dy+dz*dz);
+        if(dist<CONN){
+          var a=1.0-dist/CONN; var idx=li*6; var c=a*0.3;
+          linePos[idx]=pi.x;linePos[idx+1]=pi.y;linePos[idx+2]=pi.z;
+          linePos[idx+3]=pj.x;linePos[idx+4]=pj.y;linePos[idx+5]=pj.z;
+          lineCol[idx]=c*0.5;lineCol[idx+1]=c*0.6;lineCol[idx+2]=c;
+          lineCol[idx+3]=c*0.5;lineCol[idx+4]=c*0.6;lineCol[idx+5]=c;
+          li++;
+        }
+      }
+    }
+    lineGeo.setDrawRange(0,li*2);
+    lineGeo.attributes.position.needsUpdate=true;
+    lineGeo.attributes.color.needsUpdate=true;
+    dotGeo.attributes.position.needsUpdate=true;
+    var w=canvas.clientWidth,h=canvas.clientHeight;
+    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+    renderer.render(scene,camera);
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  7. IRIDESCENT TORUS
+// ═══════════════════════════════════════════════════════════
+function initTorus() {
+  var canvas = document.getElementById('canvas-torus');
+  var renderer = createRenderer(canvas);
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(45, canvas.clientWidth/canvas.clientHeight, 0.1, 100);
+  camera.position.z = 4;
+
+  var geo = new THREE.TorusGeometry(1.0, 0.35, 64, 128);
+  var mat = new THREE.ShaderMaterial({
+    vertexShader: `
+      varying vec3 vN; varying vec3 vP; varying vec3 vWP; varying vec2 vUv;
+      void main(){
+        vN=normalize(normalMatrix*normal); vP=position; vWP=(modelMatrix*vec4(position,1.0)).xyz; vUv=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      varying vec3 vN; varying vec3 vP; varying vec3 vWP; varying vec2 vUv;
+      vec3 pal(float t){
+        vec3 a=vec3(0.5);vec3 b=vec3(0.5);vec3 c=vec3(1.0);vec3 d=vec3(0.0,0.33,0.67);
+        return a+b*cos(6.28318*(c*t+d));
+      }
+      void main(){
+        vec3 V=normalize(cameraPosition-vWP);
+        float fresnel=pow(1.0-max(dot(vN,V),0.0),2.5);
+        float iri=dot(vN,V)+vUv.x*2.0+uTime*0.2;
+        vec3 col=pal(iri*0.5);
+        vec3 L=normalize(vec3(1.0));
+        float diff=dot(vN,L)*0.5+0.5;
+        float spec=pow(max(dot(reflect(-L,vN),V),0.0),32.0);
+        col*=0.5+diff*0.6; col+=spec*0.5;
+        col+=pal(iri*0.5+0.3)*fresnel*0.6;
+        gl_FragColor=vec4(col,1.0);
+      }`,
+    uniforms: { uTime:{value:0} },
+  });
+  var torus = new THREE.Mesh(geo,mat);
+  scene.add(torus);
+
+  return function(t) {
+    mat.uniforms.uTime.value=t;
+    torus.rotation.x=t*0.2+0.5; torus.rotation.y=t*0.3; torus.rotation.z=Math.sin(t*0.15)*0.2;
+    var w=canvas.clientWidth,h=canvas.clientHeight;
+    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+    renderer.render(scene,camera);
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  8. BUTTON RIPPLE MESH
+// ═══════════════════════════════════════════════════════════
+function initRipple() {
+  var canvas = document.getElementById('canvas-ripple');
+  var renderer = createRenderer(canvas);
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(45, canvas.clientWidth/canvas.clientHeight, 0.1, 100);
+  camera.position.set(0,2.5,3.5); camera.lookAt(0,0,0);
+
+  var geo = new THREE.PlaneGeometry(5,5,100,100);
+  geo.rotateX(-Math.PI/2);
+
+  var mat = new THREE.ShaderMaterial({
+    wireframe: true, transparent: true,
+    vertexShader: `
+      uniform float uTime;
+      uniform vec3 uRipples[8];
+      uniform float uRippleTimes[8];
+      uniform int uRippleCount;
+      varying float vH; varying float vD;
+      void main(){
+        vec3 pos=position; float total=0.0;
+        for(int i=0;i<8;i++){
+          if(i>=uRippleCount)break;
+          float age=uTime-uRippleTimes[i];
+          if(age<0.0||age>3.0)continue;
+          float d=length(pos.xz-uRipples[i].xz);
+          total+=sin(d*8.0-age*6.0)*exp(-d*0.8)*exp(-age*1.2)*0.3;
+        }
+        pos.y+=total; vH=total; vD=length(pos.xz);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.0);
+      }`,
+    fragmentShader: `
+      varying float vH; varying float vD;
+      void main(){
+        vec3 col=mix(vec3(0.08,0.08,0.15),vec3(0.3,0.5,0.9),abs(vH)*5.0);
+        col=mix(col,vec3(0.6,0.3,0.8),smoothstep(0.15,0.3,abs(vH)));
+        float fade=1.0-smoothstep(1.5,2.8,vD);
+        gl_FragColor=vec4(col,fade*0.8);
+      }`,
+    uniforms: {
+      uTime:{value:0},
+      uRipples:{value: (function(){var a=[];for(var i=0;i<8;i++)a.push(new THREE.Vector3());return a;})()},
+      uRippleTimes:{value:new Float32Array(8)},
+      uRippleCount:{value:0},
+    },
+  });
+  scene.add(new THREE.Mesh(geo,mat));
+
+  var rc = new THREE.Raycaster();
+  canvas.addEventListener('click', function(e) {
+    var m=getMouseLocal(canvas,e);
+    rc.setFromCamera(new THREE.Vector2(m.x,m.y),camera);
+    var plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+    var pt=new THREE.Vector3();
+    rc.ray.intersectPlane(plane,pt);
+    if(pt){
+      var idx=mat.uniforms.uRippleCount.value%8;
+      mat.uniforms.uRipples.value[idx].copy(pt);
+      mat.uniforms.uRippleTimes.value[idx]=mat.uniforms.uTime.value;
+      mat.uniforms.uRippleCount.value=Math.min(mat.uniforms.uRippleCount.value+1,8);
+    }
+  });
+
+  return function(t) {
+    mat.uniforms.uTime.value=t;
+    var w=canvas.clientWidth,h=canvas.clientHeight;
+    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+    renderer.render(scene,camera);
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  9. CONFIRMATION VORTEX
+// ═══════════════════════════════════════════════════════════
+function initVortex() {
+  var canvas = document.getElementById('canvas-vortex');
+  var renderer = createRenderer(canvas);
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(50, canvas.clientWidth/canvas.clientHeight, 0.1, 100);
+  camera.position.z = 5;
+
+  var COUNT=2000;
+  var geo = new THREE.BufferGeometry();
+  var pos = new Float32Array(COUNT*3);
+  var orig = new Float32Array(COUNT*3);
+  var rnds = new Float32Array(COUNT);
+  var cols = new Float32Array(COUNT*3);
+
+  for(var i=0;i<COUNT;i++){
+    var theta=Math.random()*Math.PI*2;
+    var phi=Math.acos(2*Math.random()-1);
+    var r=1.2+Math.random()*0.3;
+    var x=r*Math.sin(phi)*Math.cos(theta);
+    var y=r*Math.sin(phi)*Math.sin(theta);
+    var z=r*Math.cos(phi);
+    pos[i*3]=x; pos[i*3+1]=y; pos[i*3+2]=z;
+    orig[i*3]=x; orig[i*3+1]=y; orig[i*3+2]=z;
+    rnds[i]=Math.random();
+    cols[i*3]=0.8+Math.random()*0.2;
+    cols[i*3+1]=0.15+Math.random()*0.25;
+    cols[i*3+2]=0.05+Math.random()*0.15;
+  }
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  geo.setAttribute('color',new THREE.BufferAttribute(cols,3));
+
+  var mat = new THREE.PointsMaterial({size:0.04, vertexColors:true, transparent:true, opacity:0.8, blending:THREE.AdditiveBlending, depthWrite:false});
+  var pts = new THREE.Points(geo,mat);
+  scene.add(pts);
+
+  var triggerT=-10, state='idle';
+  canvas.addEventListener('click', function(){
+    if(state==='idle'||state==='reforming'){ triggerT=globalTime; state='imploding'; }
+  });
+
+  return function(t) {
+    var elapsed=t-triggerT;
+    for(var i=0;i<COUNT;i++){
+      var i3=i*3;
+      var ox=orig[i3],oy=orig[i3+1],oz=orig[i3+2];
+      var rnd=rnds[i];
+      if(state==='idle'||elapsed<0){
+        pos[i3]=ox+Math.sin(t*0.5+rnd*6.28)*0.05;
+        pos[i3+1]=oy+Math.cos(t*0.4+rnd*6.28)*0.05;
+        pos[i3+2]=oz+Math.sin(t*0.3+rnd*3.14)*0.05;
+        cols[i3]=0.8+rnd*0.2; cols[i3+1]=0.15+rnd*0.25; cols[i3+2]=0.05+rnd*0.15;
+        mat.opacity=0.8;
+      } else if(state==='imploding'&&elapsed<1.0){
+        var p=elapsed;
+        var ang=rnd*Math.PI*2+p*8.0*(0.5+rnd);
+        var rad=(1.0-p)*Math.sqrt(ox*ox+oy*oy+oz*oz);
+        pos[i3]=Math.cos(ang)*rad; pos[i3+1]=(p*(rnd-0.5)*2.0)+oy*(1.0-p); pos[i3+2]=Math.sin(ang)*rad;
+        cols[i3]=0.8+p*0.2; cols[i3+1]=0.15+p*0.7; cols[i3+2]=0.05+p*0.8;
+      } else if(state==='imploding'&&elapsed>=1.0){
+        state='exploding';
+      }
+      if(state==='exploding'){
+        var ep=elapsed-1.0;
+        if(ep<1.5){
+          var dx=ox+(rnd-0.5)*2, dy=oy+(rnd-0.5)*2, dz=oz+(rnd-0.5)*2;
+          var len=Math.sqrt(dx*dx+dy*dy+dz*dz)||1;
+          var force=4.0+rnd*4.0;
+          pos[i3]=(dx/len)*ep*force; pos[i3+1]=(dy/len)*ep*force-ep*ep*1.5; pos[i3+2]=(dz/len)*ep*force;
+          mat.opacity=Math.max(0,0.8-ep*0.6);
+        } else { state='reforming'; }
+      }
+      if(state==='reforming'){
+        var rp=Math.min((elapsed-2.5)*0.8,1.0);
+        pos[i3]+=(ox-pos[i3])*0.03; pos[i3+1]+=(oy-pos[i3+1])*0.03; pos[i3+2]+=(oz-pos[i3+2])*0.03;
+        mat.opacity=Math.min(0.8,mat.opacity+0.005);
+        cols[i3]=0.8+rnd*0.2; cols[i3+1]=0.15+rnd*0.25; cols[i3+2]=0.05+rnd*0.15;
+        if(elapsed>5.0) state='idle';
+      }
+    }
+    geo.attributes.position.needsUpdate=true;
+    geo.attributes.color.needsUpdate=true;
+    pts.rotation.y=t*0.1;
+    var w=canvas.clientWidth,h=canvas.clientHeight;
+    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+    renderer.render(scene,camera);
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  INIT + LOOP
+// ═══════════════════════════════════════════════════════════
+var globalTime = 0;
+var updaters = [];
+
+// Wrap each init so one failure doesn't kill the rest
+var inits = [initBlob, initOrb, initTerrain, initLiquid, initTilt, initConstellation, initTorus, initRipple, initVortex];
+inits.forEach(function(fn) {
+  try { updaters.push(fn()); }
+  catch(e) { console.error('Init failed:', e); updaters.push(function(){}); }
+});
+
+var clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  globalTime = clock.getElapsedTime();
+  updaters.forEach(function(fn) {
+    try { fn(globalTime); } catch(e) {}
+  });
+}
+animate();
+</script>
+</body>
+</html>
