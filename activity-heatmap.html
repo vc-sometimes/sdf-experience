@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Activity Heatmap</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0f;
+    color: #e0e0e0;
+    font-family: 'JetBrains Mono', monospace;
+    overflow: hidden;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  #canvas-container {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  canvas { display: block; }
+
+  /* CRT scanlines */
+  #canvas-container::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.03) 2px,
+      rgba(0,0,0,0.03) 4px
+    );
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* HUD overlay */
+  .hud {
+    position: absolute;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .hud-top-left {
+    top: 24px; left: 28px;
+  }
+
+  .hud-top-left h1 {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #4ade80;
+    opacity: 0;
+  }
+
+  .hud-top-left .subtitle {
+    font-size: 10px;
+    font-weight: 300;
+    letter-spacing: 1.5px;
+    color: #4ade8088;
+    margin-top: 4px;
+    opacity: 0;
+  }
+
+  .hud-top-right {
+    top: 24px; right: 28px;
+    text-align: right;
+  }
+
+  .hud-top-right .stat-row {
+    font-size: 10px;
+    font-weight: 300;
+    letter-spacing: 1px;
+    color: #4ade8088;
+    margin-bottom: 3px;
+    opacity: 0;
+  }
+
+  .hud-top-right .stat-row span {
+    color: #4ade80;
+    font-weight: 500;
+  }
+
+  .hud-bottom-left {
+    bottom: 24px; left: 28px;
+  }
+
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    opacity: 0;
+  }
+
+  .legend-label {
+    font-size: 9px;
+    font-weight: 300;
+    letter-spacing: 1px;
+    color: #4ade8066;
+    text-transform: uppercase;
+  }
+
+  .legend-block {
+    width: 10px; height: 10px;
+    border-radius: 1px;
+  }
+
+  .hud-bottom-right {
+    bottom: 24px; right: 28px;
+    text-align: right;
+  }
+
+  .month-labels {
+    font-size: 9px;
+    font-weight: 300;
+    letter-spacing: 1px;
+    color: #4ade8066;
+    text-transform: uppercase;
+    opacity: 0;
+  }
+
+  /* Tooltip */
+  #tooltip {
+    position: absolute;
+    z-index: 20;
+    background: rgba(10, 10, 15, 0.92);
+    border: 1px solid #4ade8044;
+    border-radius: 4px;
+    padding: 8px 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: #4ade80;
+    pointer-events: none;
+    opacity: 0;
+    backdrop-filter: blur(8px);
+    transform: translateY(4px);
+    transition: opacity 0.15s, transform 0.15s;
+  }
+
+  #tooltip.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  #tooltip .tooltip-date {
+    font-weight: 500;
+    margin-bottom: 3px;
+    letter-spacing: 0.5px;
+  }
+
+  #tooltip .tooltip-value {
+    font-weight: 300;
+    color: #4ade80aa;
+  }
+
+  /* Year selector */
+  .year-selector {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    gap: 2px;
+    opacity: 0;
+  }
+
+  .year-btn {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 300;
+    letter-spacing: 1px;
+    color: #4ade8055;
+    background: transparent;
+    border: 1px solid #4ade8022;
+    border-radius: 3px;
+    padding: 5px 12px;
+    cursor: pointer;
+    pointer-events: all;
+    transition: all 0.2s;
+  }
+
+  .year-btn:hover {
+    color: #4ade80aa;
+    border-color: #4ade8044;
+  }
+
+  .year-btn.active {
+    color: #4ade80;
+    border-color: #4ade8066;
+    background: #4ade8011;
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+
+<div class="hud hud-top-left">
+  <h1 id="hud-title">Contribution Activity</h1>
+  <div class="subtitle" id="hud-subtitle">52 weeks · 365 days</div>
+</div>
+
+<div class="hud hud-top-right">
+  <div class="stat-row" id="stat-total">total contributions: <span id="val-total">0</span></div>
+  <div class="stat-row" id="stat-peak">peak day: <span id="val-peak">—</span></div>
+  <div class="stat-row" id="stat-streak">current streak: <span id="val-streak">0d</span></div>
+  <div class="stat-row" id="stat-avg">daily avg: <span id="val-avg">0.0</span></div>
+</div>
+
+<div class="hud hud-bottom-left">
+  <div class="legend" id="legend">
+    <span class="legend-label">less</span>
+    <div class="legend-block" style="background:#1a1a2e"></div>
+    <div class="legend-block" style="background:#0d4a2a"></div>
+    <div class="legend-block" style="background:#1a7a44"></div>
+    <div class="legend-block" style="background:#2ecc71"></div>
+    <div class="legend-block" style="background:#4ade80"></div>
+    <span class="legend-label">more</span>
+  </div>
+</div>
+
+<div class="year-selector" id="year-selector">
+  <button class="year-btn" data-year="2024">2024</button>
+  <button class="year-btn active" data-year="2025">2025</button>
+</div>
+
+<div id="tooltip">
+  <div class="tooltip-date" id="tooltip-date"></div>
+  <div class="tooltip-value" id="tooltip-value"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/motion@11.15.0/dist/motion.js"></script>
+<script>
+(function() {
+  // --- CONFIG ---
+  var COLS = 53; // weeks
+  var ROWS = 7;  // days
+  var CUBE_SIZE = 0.85;
+  var GAP = 1.1;
+  var MAX_HEIGHT = 5.0;
+  var BASE_HEIGHT = 0.15;
+
+  // --- GENERATE FAKE CONTRIBUTION DATA ---
+  function generateYearData(year) {
+    var data = [];
+    var startDate = new Date(year, 0, 1);
+    var startDay = startDate.getDay(); // 0=Sun
+    // Fill leading blanks
+    for (var d = 0; d < startDay; d++) {
+      data.push({ date: null, value: 0 });
+    }
+    var current = new Date(startDate);
+    while (current.getFullYear() === year) {
+      // Simulate realistic contribution patterns
+      var dayOfWeek = current.getDay();
+      var weekNum = Math.floor((current - startDate) / (7 * 86400000));
+      var base = 0;
+
+      // Weekdays more active
+      if (dayOfWeek >= 1 && dayOfWeek <= 5) base += 3;
+
+      // Seasonal bursts
+      var monthProgress = current.getMonth() + current.getDate() / 30;
+      base += Math.max(0, Math.sin(monthProgress * 1.2) * 6);
+
+      // Random spikes
+      var rand = Math.random();
+      var val = 0;
+      if (rand > 0.25) val = Math.floor(base * (0.3 + Math.random() * 0.7));
+      if (rand > 0.85) val = Math.floor(val * 2 + Math.random() * 8);
+      if (rand > 0.95) val = Math.floor(val + 10 + Math.random() * 15);
+
+      // Occasional zero streaks (vacation)
+      var dayOfYear = Math.floor((current - startDate) / 86400000);
+      if ((dayOfYear > 180 && dayOfYear < 194) || (dayOfYear > 350 && dayOfYear < 360)) {
+        val = Math.random() > 0.8 ? Math.floor(Math.random() * 2) : 0;
+      }
+
+      val = Math.max(0, val);
+
+      data.push({
+        date: new Date(current),
+        value: val
+      });
+      current.setDate(current.getDate() + 1);
+    }
+    return data;
+  }
+
+  var yearData = {
+    2024: generateYearData(2024),
+    2025: generateYearData(2025)
+  };
+
+  var currentYear = 2025;
+  var currentData = yearData[currentYear];
+
+  // --- STATS ---
+  function computeStats(data) {
+    var total = 0, peak = 0, peakDate = null, streak = 0, tempStreak = 0;
+    var activeDays = 0;
+    for (var i = data.length - 1; i >= 0; i--) {
+      if (!data[i].date) continue;
+      total += data[i].value;
+      activeDays++;
+      if (data[i].value > peak) { peak = data[i].value; peakDate = data[i].date; }
+    }
+    // Current streak from end
+    for (var i = data.length - 1; i >= 0; i--) {
+      if (!data[i].date) continue;
+      if (data[i].value > 0) streak++;
+      else break;
+    }
+    return {
+      total: total,
+      peak: peak,
+      peakDate: peakDate,
+      streak: streak,
+      avg: activeDays > 0 ? (total / activeDays).toFixed(1) : '0.0'
+    };
+  }
+
+  // --- THREE.JS SETUP ---
+  var container = document.getElementById('canvas-container');
+  var W = window.innerWidth, H = window.innerHeight;
+
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a0a0f);
+  scene.fog = new THREE.FogExp2(0x0a0a0f, 0.012);
+
+  // Isometric camera
+  var aspect = W / H;
+  var viewSize = 38;
+  var camera = new THREE.OrthographicCamera(
+    -viewSize * aspect / 2, viewSize * aspect / 2,
+    viewSize / 2, -viewSize / 2, -100, 200
+  );
+  camera.position.set(40, 40, 40);
+  camera.lookAt(0, 0, 0);
+
+  var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setSize(W, H);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  container.appendChild(renderer.domElement);
+
+  // Lights
+  var ambient = new THREE.AmbientLight(0xffffff, 0.4);
+  scene.add(ambient);
+
+  var dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+  dirLight.position.set(30, 50, 20);
+  scene.add(dirLight);
+
+  var dirLight2 = new THREE.DirectionalLight(0x4ade80, 0.15);
+  dirLight2.position.set(-20, 30, -10);
+  scene.add(dirLight2);
+
+  // --- GRID FLOOR ---
+  var floorGeo = new THREE.PlaneGeometry(COLS * GAP + 4, ROWS * GAP + 4);
+  var floorMat = new THREE.MeshBasicMaterial({ color: 0x0d0d18, transparent: true, opacity: 0.5 });
+  var floor = new THREE.Mesh(floorGeo, floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.05;
+  scene.add(floor);
+
+  // --- INSTANCED MESH ---
+  var totalCubes = COLS * ROWS;
+  var geo = new THREE.BoxGeometry(CUBE_SIZE, 1, CUBE_SIZE);
+  // Shift geometry so bottom is at y=0
+  geo.translate(0, 0.5, 0);
+  var mat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  var mesh = new THREE.InstancedMesh(geo, mat, totalCubes);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(mesh);
+
+  // Initialize instance colors
+  var tempColor = new THREE.Color();
+  for (var i = 0; i < totalCubes; i++) {
+    mesh.setColorAt(i, tempColor.set(0x1a1a2e));
+  }
+  mesh.instanceColor.needsUpdate = true;
+
+  // --- COLOR SCALE ---
+  var colorScale = [
+    new THREE.Color(0x1a1a2e), // 0
+    new THREE.Color(0x0d4a2a), // low
+    new THREE.Color(0x1a7a44), // med-low
+    new THREE.Color(0x2ecc71), // med-high
+    new THREE.Color(0x4ade80), // high
+  ];
+
+  function getColorForValue(val, maxVal) {
+    if (val === 0) return colorScale[0];
+    var t = val / Math.max(maxVal, 1);
+    if (t < 0.25) return colorScale[1];
+    if (t < 0.50) return colorScale[2];
+    if (t < 0.75) return colorScale[3];
+    return colorScale[4];
+  }
+
+  // --- STATE ---
+  var dummy = new THREE.Object3D();
+  var targetHeights = new Float32Array(totalCubes);
+  var currentHeights = new Float32Array(totalCubes);
+  var targetColors = [];
+  var offsetX = -(COLS * GAP) / 2;
+  var offsetZ = -(ROWS * GAP) / 2;
+
+  for (var i = 0; i < totalCubes; i++) {
+    targetHeights[i] = BASE_HEIGHT;
+    currentHeights[i] = BASE_HEIGHT;
+    targetColors.push(new THREE.Color(0x1a1a2e));
+  }
+
+  // --- LOAD DATA INTO GRID ---
+  function loadData(data) {
+    var maxVal = 0;
+    for (var i = 0; i < data.length; i++) {
+      if (data[i].value > maxVal) maxVal = data[i].value;
+    }
+
+    for (var i = 0; i < totalCubes; i++) {
+      var col = Math.floor(i / ROWS);
+      var row = i % ROWS;
+      var dataIdx = col * 7 + row;
+
+      if (dataIdx < data.length && data[dataIdx].date) {
+        var val = data[dataIdx].value;
+        var h = BASE_HEIGHT + (val / Math.max(maxVal, 1)) * MAX_HEIGHT;
+        targetHeights[i] = h;
+        targetColors[i] = getColorForValue(val, maxVal);
+      } else {
+        targetHeights[i] = BASE_HEIGHT;
+        targetColors[i] = colorScale[0];
+      }
+    }
+  }
+
+  function resetHeights() {
+    for (var i = 0; i < totalCubes; i++) {
+      currentHeights[i] = BASE_HEIGHT;
+    }
+  }
+
+  // --- RAYCASTER FOR HOVER ---
+  var raycaster = new THREE.Raycaster();
+  var mouse = new THREE.Vector2(-999, -999);
+  var hoveredIdx = -1;
+
+  var tooltip = document.getElementById('tooltip');
+  var tooltipDate = document.getElementById('tooltip-date');
+  var tooltipValue = document.getElementById('tooltip-value');
+
+  container.addEventListener('mousemove', function(e) {
+    mouse.x = (e.clientX / W) * 2 - 1;
+    mouse.y = -(e.clientY / H) * 2 + 1;
+
+    tooltip.style.left = (e.clientX + 14) + 'px';
+    tooltip.style.top = (e.clientY - 14) + 'px';
+  });
+
+  container.addEventListener('mouseleave', function() {
+    mouse.set(-999, -999);
+    hoveredIdx = -1;
+    tooltip.classList.remove('visible');
+  });
+
+  // --- YEAR SELECTOR ---
+  var yearBtns = document.querySelectorAll('.year-btn');
+  yearBtns.forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var year = parseInt(btn.dataset.year);
+      if (year === currentYear) return;
+      currentYear = year;
+      currentData = yearData[currentYear];
+      yearBtns.forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      resetHeights();
+      loadData(currentData);
+      updateStats();
+    });
+  });
+
+  // --- UPDATE STATS ---
+  function updateStats() {
+    var stats = computeStats(currentData);
+    document.getElementById('val-total').textContent = stats.total.toLocaleString();
+    document.getElementById('val-peak').textContent = stats.peak + ' on ' +
+      (stats.peakDate ? stats.peakDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—');
+    document.getElementById('val-streak').textContent = stats.streak + 'd';
+    document.getElementById('val-avg').textContent = stats.avg;
+  }
+
+  // --- ENTRANCE ANIMATION (motion.dev) ---
+  function animateEntrance() {
+    var animate = Motion.animate;
+
+    animate('#hud-title', { opacity: [0, 1], x: [-10, 0] }, { duration: 0.5, delay: 0.3 });
+    animate('#hud-subtitle', { opacity: [0, 0.6], x: [-10, 0] }, { duration: 0.5, delay: 0.45 });
+
+    animate('#stat-total', { opacity: [0, 1], x: [10, 0] }, { duration: 0.4, delay: 0.5 });
+    animate('#stat-peak', { opacity: [0, 1], x: [10, 0] }, { duration: 0.4, delay: 0.6 });
+    animate('#stat-streak', { opacity: [0, 1], x: [10, 0] }, { duration: 0.4, delay: 0.7 });
+    animate('#stat-avg', { opacity: [0, 1], x: [10, 0] }, { duration: 0.4, delay: 0.8 });
+
+    animate('#legend', { opacity: [0, 1], y: [8, 0] }, { duration: 0.5, delay: 0.9 });
+    animate('#year-selector', { opacity: [0, 1], y: [8, 0] }, { duration: 0.5, delay: 1.0 });
+  }
+
+  // --- ANIMATION LOOP ---
+  var prevTime = 0;
+  var smoothing = 0.06;
+  var hoverBounce = {};
+
+  function animate(t) {
+    requestAnimationFrame(animate);
+    t *= 0.001;
+    var dt = Math.min(t - prevTime, 0.05);
+    prevTime = t;
+
+    // Smooth height interpolation
+    for (var i = 0; i < totalCubes; i++) {
+      var target = targetHeights[i];
+
+      // Hover effect: boost hovered cube
+      if (i === hoveredIdx) {
+        target = Math.max(target * 1.3, target + 0.8);
+      }
+
+      currentHeights[i] += (target - currentHeights[i]) * smoothing;
+
+      var col = Math.floor(i / ROWS);
+      var row = i % ROWS;
+
+      dummy.position.set(
+        offsetX + col * GAP,
+        0,
+        offsetZ + row * GAP
+      );
+      dummy.scale.set(1, Math.max(currentHeights[i], 0.05), 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+
+      // Color interpolation
+      tempColor.copy(targetColors[i]);
+      if (i === hoveredIdx) {
+        tempColor.lerp(new THREE.Color(0xffffff), 0.25);
+      }
+      mesh.setColorAt(i, tempColor);
+    }
+
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor.needsUpdate = true;
+
+    // Raycasting
+    raycaster.setFromCamera(mouse, camera);
+    var intersects = raycaster.intersectObject(mesh);
+    if (intersects.length > 0) {
+      var idx = intersects[0].instanceId;
+      if (idx !== hoveredIdx) {
+        hoveredIdx = idx;
+        // Show tooltip
+        var col = Math.floor(idx / ROWS);
+        var row = idx % ROWS;
+        var dataIdx = col * 7 + row;
+        if (dataIdx < currentData.length && currentData[dataIdx].date) {
+          var d = currentData[dataIdx];
+          tooltipDate.textContent = d.date.toLocaleDateString('en-US', {
+            weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
+          });
+          tooltipValue.textContent = d.value + ' contribution' + (d.value !== 1 ? 's' : '');
+          tooltip.classList.add('visible');
+        } else {
+          tooltip.classList.remove('visible');
+        }
+      }
+    } else {
+      if (hoveredIdx !== -1) {
+        hoveredIdx = -1;
+        tooltip.classList.remove('visible');
+      }
+    }
+
+    // Subtle ambient wave
+    for (var i = 0; i < totalCubes; i++) {
+      var col = Math.floor(i / ROWS);
+      var row = i % ROWS;
+      var wave = Math.sin(t * 0.5 + col * 0.15 + row * 0.1) * 0.03;
+      if (targetHeights[i] > BASE_HEIGHT + 0.1) {
+        currentHeights[i] += wave;
+      }
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  // --- INIT ---
+  loadData(currentData);
+  updateStats();
+  animateEntrance();
+  requestAnimationFrame(animate);
+
+  // --- RESIZE ---
+  window.addEventListener('resize', function() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    aspect = W / H;
+    camera.left = -viewSize * aspect / 2;
+    camera.right = viewSize * aspect / 2;
+    camera.top = viewSize / 2;
+    camera.bottom = -viewSize / 2;
+    camera.updateProjectionMatrix();
+    renderer.setSize(W, H);
+  });
+
+})();
+</script>
+</body>
+</html>
