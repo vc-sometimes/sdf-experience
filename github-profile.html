@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maya Chen (mayabuilds) · GitHub</title>
+<style>
+  *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --fg:#1f2328; --fg-muted:#656d76; --fg-subtle:#6e7781; --accent:#0969da;
+    --border:#d0d7de; --border-muted:#d8dee4; --neutral:rgba(175,184,193,0.2);
+    --bg:#ffffff; --bg-subtle:#f6f8fa; --btn-bg:#f6f8fa; --btn-border:rgba(31,35,40,0.15);
+    --cal-0:#ebedf0; --cal-1:#9be9a8; --cal-2:#40c463; --cal-3:#30a14e; --cal-4:#216e39;
+    --cal-0d:#161b22; --cal-1d:#0e4429; --cal-2d:#006d32; --cal-3d:#26a641; --cal-4d:#39d353;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif;
+  }
+  html,body { height:100%; }
+  body { font-family:var(--font); font-size:14px; line-height:1.5; color:var(--fg); background:var(--bg); overflow-x:hidden; }
+  a { color:var(--accent); text-decoration:none; } a:hover { text-decoration:underline; }
+
+  .gh-header{background:#010409;padding:16px 32px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #21262d}
+  .gh-header svg{fill:#fff}
+  .gh-header-search{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:5px 12px;color:#7d8590;font-size:14px;width:272px;display:flex;align-items:center;justify-content:space-between}
+  .gh-header-search kbd{font-size:11px;color:#7d8590;border:1px solid #30363d;border-radius:4px;padding:0 5px;line-height:18px}
+  .gh-header-nav{display:flex;gap:16px;margin-left:8px} .gh-header-nav a{color:#f0f6fc;font-size:14px;font-weight:600;text-decoration:none}
+  .gh-header-right{margin-left:auto;display:flex;align-items:center;gap:16px}
+  .gh-header-icon{color:#f0f6fc;cursor:pointer;position:relative}
+  .notification-dot{position:absolute;top:-2px;right:-2px;width:8px;height:8px;background:#0969da;border-radius:50%;border:2px solid #010409}
+  .gh-header-avatar{width:20px;height:20px;border-radius:50%;background:#30363d;display:flex;align-items:center;justify-content:center;cursor:pointer}
+
+  .profile-nav{border-bottom:1px solid var(--border-muted);padding:0 32px}
+  .profile-nav-inner{max-width:1280px;margin:0 auto;display:flex;overflow-x:auto}
+  .profile-nav-item{display:flex;align-items:center;gap:6px;padding:8px 16px;font-size:14px;color:var(--fg);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
+  .profile-nav-item:hover{text-decoration:none} .profile-nav-item.active{font-weight:600;border-bottom-color:#fd8c73}
+  .profile-nav-item svg{fill:var(--fg-muted)} .profile-nav-count{font-size:12px;background:var(--neutral);border-radius:10px;padding:0 6px;font-weight:600;line-height:20px}
+
+  .main-container{max-width:1280px;margin:0 auto;padding:0 32px;display:flex;gap:24px;overflow:hidden}
+  .sidebar{width:296px;flex-shrink:0;padding-top:16px;position:relative;z-index:5}
+  .avatar-wrapper{position:relative;width:260px;height:260px}
+  .avatar-container{width:100%;height:100%;border-radius:50%;overflow:hidden;border:1px solid var(--border)}
+  .avatar-img{width:100%;height:100%;display:block;object-fit:cover}
+  .emoji-status{position:absolute;bottom:10px;right:10px;width:36px;height:36px;background:var(--bg);border:1px solid var(--border);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;box-shadow:0 1px 3px rgba(0,0,0,0.08)}
+  .profile-name{margin-top:16px} .vcard-fullname{font-size:24px;font-weight:600;line-height:1.25} .vcard-username{font-size:20px;font-weight:300;color:var(--fg-muted)}
+  .profile-bio{margin-top:12px;font-size:16px}
+  .edit-profile-btn{margin-top:16px;width:100%;padding:5px 16px;font-size:14px;font-weight:600;font-family:var(--font);color:var(--fg);background:var(--btn-bg);border:1px solid var(--btn-border);border-radius:6px;cursor:pointer;text-align:center}
+  .edit-profile-btn:hover{background:#f3f4f6}
+  .profile-links{margin-top:16px;display:flex;flex-direction:column;gap:4px}
+  .profile-link{display:flex;align-items:center;gap:6px;font-size:14px} .profile-link svg{fill:var(--fg-muted);flex-shrink:0}
+  .sidebar-divider{height:1px;background:var(--border-muted);margin:16px 0}
+  .achievements-heading{font-size:16px;font-weight:600;margin-bottom:8px}
+  .achievements-list{display:flex;gap:4px} .achievement-badge{width:64px;height:64px;border-radius:50%;overflow:hidden}
+
+  .main-content{flex:1;min-width:0;padding-top:16px;overflow:hidden}
+  .section-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .section-title{font-size:16px} .section-link{font-size:12px;color:var(--accent)}
+  .repos-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  .repo-card{border:1px solid var(--border);border-radius:6px;padding:16px;display:flex;flex-direction:column}
+  .repo-card-header{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .repo-icon svg{fill:var(--fg-muted)} .repo-name{font-size:14px;font-weight:600;color:var(--accent)}
+  .repo-badge{font-size:12px;font-weight:500;color:var(--fg-muted);border:1px solid var(--border);border-radius:10px;padding:0 7px;line-height:20px;margin-left:auto}
+  .repo-description{font-size:12px;color:var(--fg-muted);margin-bottom:16px;flex:1}
+  .repo-meta{display:flex;align-items:center;gap:16px;margin-top:auto}
+  .repo-lang{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--fg-muted)}
+  .lang-dot{width:12px;height:12px;border-radius:50%} .lang-dot.javascript{background:#f1e05a} .lang-dot.html{background:#e34c26}
+  .repo-stars{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--fg-muted)} .repo-stars svg{fill:var(--fg-muted)}
+
+  .contribution-section{margin-top:8px}
+  .contribution-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+  .contribution-count{font-size:16px}
+  .contribution-controls{display:flex;align-items:center;gap:8px}
+  .contribution-settings-btn{font-size:12px;font-family:var(--font);color:var(--fg-muted);background:none;border:none;cursor:pointer;display:flex;align-items:center;gap:2px}
+  .graph-wrapper{display:flex;gap:12px;align-items:flex-start}
+  .year-sidebar{display:flex;flex-direction:column}
+  .year-btn{font-size:12px;font-family:var(--font);font-weight:600;padding:6px 16px;border:none;border-radius:6px;cursor:pointer;background:transparent;color:var(--fg);width:100%;text-align:center}
+  .year-btn.active{background:#0969da;color:#fff}
+  .activity-section{margin-top:20px;padding-top:12px} .activity-heading{font-size:16px;font-weight:400}
+
+  /* ===== GRAPH ===== */
+  .graph-perspective{perspective:800px;flex:1;min-width:0}
+  .graph-container{border:1px solid var(--border);border-radius:6px;padding:16px;position:relative;background:var(--bg);overflow:visible;cursor:pointer;transform-style:preserve-3d;transform-origin:center bottom;min-width:0;will-change:transform}
+  .graph-months{display:flex;margin-left:34px;margin-bottom:6px}
+  .graph-month-label{font-size:12px;color:var(--fg-subtle)}
+  .graph-grid-wrapper{display:flex;gap:4px;transform-style:preserve-3d}
+  .graph-day-labels{display:flex;flex-direction:column;margin-right:4px;gap:3px}
+  .graph-day-label{font-size:12px;color:var(--fg-subtle);height:var(--cell);line-height:var(--cell);text-align:right;width:28px}
+  .graph-day-label.hidden{visibility:hidden}
+
+  .graph-grid{display:flex;gap:3px;transform-style:preserve-3d}
+  .graph-week{display:flex;flex-direction:column;gap:3px;transform-style:preserve-3d;align-items:center}
+  .graph-cell{width:var(--cell);height:var(--cell);border-radius:2px;outline:1px solid rgba(27,31,36,0.06);outline-offset:-1px;background:var(--cal-0);transform-style:preserve-3d;transform-origin:center center;flex-shrink:0}
+  .graph-cell.empty{background:transparent;outline:none}
+  .graph-cell[data-level="0"]{background:var(--cal-0)}
+  .graph-cell[data-level="1"]{background:var(--cal-1)}
+  .graph-cell[data-level="2"]{background:var(--cal-2)}
+  .graph-cell[data-level="3"]{background:var(--cal-3)}
+  .graph-cell[data-level="4"]{background:var(--cal-4)}
+
+  .graph-footer{display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-size:12px;color:var(--fg-subtle)}
+  .graph-footer a{color:var(--fg-subtle)} .graph-legend{display:flex;align-items:center;gap:3px;font-size:12px;color:var(--fg-subtle)}
+  .legend-cell{width:11px;height:11px;border-radius:2px;outline:1px solid rgba(27,31,36,0.06);outline-offset:-1px}
+
+  /* Extrusion faces: connect popped-out cell back to base plane */
+  .graph-cell .bar-bottom{position:absolute;left:0;width:var(--cell);height:0;top:100%;transform-origin:top center;transform:rotateX(-90deg)}
+
+</style>
+</head>
+<body>
+
+<header class="gh-header">
+  <div class="gh-logo"><svg height="32" viewBox="0 0 16 16" width="32"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg></div>
+  <div class="gh-header-search"><span>Type <kbd>/</kbd> to search</span></div>
+  <nav class="gh-header-nav"><a href="#">Pull requests</a><a href="#">Issues</a><a href="#">Marketplace</a><a href="#">Explore</a></nav>
+  <div class="gh-header-right">
+    <div class="gh-header-icon"><svg width="16" height="16" viewBox="0 0 16 16" fill="#f0f6fc"><path d="M8 16a2 2 0 0 0 1.985-1.75c.017-.137-.097-.25-.235-.25h-3.5c-.138 0-.252.113-.235.25A2 2 0 0 0 8 16ZM3 5a5 5 0 0 1 10 0v2.947c0 .05.015.098.042.139l1.703 2.555A1.519 1.519 0 0 1 13.482 13H2.518a1.516 1.516 0 0 1-1.263-2.36l1.703-2.554A.255.255 0 0 0 3 7.947Z"></path></svg><span class="notification-dot"></span></div>
+    <div class="gh-header-avatar"><svg width="14" height="14" viewBox="0 0 16 16" fill="#f0f6fc"><path d="M10.561 8.073a6.005 6.005 0 0 1 3.432 5.142.75.75 0 1 1-1.498.07 4.5 4.5 0 0 0-8.99 0 .75.75 0 0 1-1.498-.07 6.004 6.004 0 0 1 3.431-5.142 3.999 3.999 0 1 1 5.123 0ZM10.5 5a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z"></path></svg></div>
+  </div>
+</header>
+
+<nav class="profile-nav"><div class="profile-nav-inner">
+  <a class="profile-nav-item active" href="#"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M0 1.75A.75.75 0 0 1 .75 1h4.253c1.227 0 2.317.59 3 1.501A3.743 3.743 0 0 1 11.006 1h4.245a.75.75 0 0 1 .75.75v10.5a.75.75 0 0 1-.75.75h-4.507a2.25 2.25 0 0 0-1.591.659l-.622.621a.75.75 0 0 1-1.06 0l-.622-.621A2.25 2.25 0 0 0 5.258 13H.75a.75.75 0 0 1-.75-.75Zm7.251 10.324.004-5.073-.002-2.253A2.25 2.25 0 0 0 5.003 2.5H1.5v9h3.757a3.75 3.75 0 0 1 1.994.574ZM8.755 4.75l-.004 7.322a3.752 3.752 0 0 1 1.992-.572H14.5v-9h-3.495a2.25 2.25 0 0 0-2.25 2.25Z" fill="#656d76"></path></svg>Overview</a>
+  <a class="profile-nav-item" href="#"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.249.249 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z" fill="#656d76"></path></svg>Repositories <span class="profile-nav-count">23</span></a>
+  <a class="profile-nav-item" href="#"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25ZM6.5 6.5v8h7.75a.25.25 0 0 0 .25-.25V6.5Zm8-1.5V1.75a.25.25 0 0 0-.25-.25H1.75a.25.25 0 0 0-.25.25V5Zm-8 10H1.75a.25.25 0 0 1-.25-.25V6.5H5v8Z" fill="#656d76"></path></svg>Projects</a>
+  <a class="profile-nav-item" href="#"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M11.93 8.5a4.002 4.002 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5h3.32a4.002 4.002 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5Zm-1.43-.75a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z" fill="#656d76"></path></svg>Stars <span class="profile-nav-count">18</span></a>
+</div></nav>
+
+<div class="main-container">
+  <aside class="sidebar">
+    <div class="avatar-wrapper">
+      <div class="avatar-container"><img class="avatar-img" src="https://avatars.githubusercontent.com/u/583231?v=4" alt="Maya Chen" /></div>
+      <div class="emoji-status"><svg width="16" height="16" viewBox="0 0 16 16" fill="#656d76"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm3.82 1.636a.75.75 0 0 1 1.038.175l.007.009c.103.118.22.222.35.31.264.178.683.37 1.285.37.602 0 1.02-.192 1.285-.371.13-.088.247-.192.35-.31l.007-.008a.75.75 0 0 1 1.222.87l-.614-.431c.614.43.614.431.613.431v.001l-.001.002-.002.003-.005.007-.014.019a2.066 2.066 0 0 1-.184.213 3.22 3.22 0 0 1-.53.413A3.98 3.98 0 0 1 8 11.5a3.98 3.98 0 0 1-2.147-.632 3.205 3.205 0 0 1-.714-.626 2.066 2.066 0 0 1-.148-.186l-.014-.019-.005-.007-.002-.003v-.002h-.001l.613-.432-.614.43a.75.75 0 0 1 .183-1.044ZM12 7a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM6 7a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg></div>
+    </div>
+    <div class="profile-name"><div class="vcard-fullname">Maya Chen</div><div class="vcard-username">mayabuilds</div></div>
+    <div class="profile-bio">Full-stack dev & creative coder. Building weird things on the internet.</div>
+    <button class="edit-profile-btn">Edit profile</button>
+    <div class="profile-links">
+      <div class="profile-link"><svg width="16" height="16" viewBox="0 0 16 16"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z" fill="#656d76"></path></svg>San Francisco, CA</div>
+      <div class="profile-link"><svg width="16" height="16" viewBox="0 0 16 16"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a1.998 1.998 0 0 0 0 2.83Z" fill="#656d76"></path></svg><a href="#">mayachen.dev</a></div>
+    </div>
+    <div class="sidebar-divider"></div>
+    <div class="achievements-heading">Achievements</div>
+    <div class="achievements-list">
+      <div class="achievement-badge"><svg viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="30" fill="#fb8532"/><text x="32" y="28" text-anchor="middle" font-size="14" font-weight="bold" fill="#fff" font-family="sans-serif">YO</text><text x="32" y="44" text-anchor="middle" font-size="14" font-weight="bold" fill="#fff" font-family="sans-serif">LO</text></svg></div>
+      <div class="achievement-badge"><svg viewBox="0 0 64 64" width="64" height="64"><circle cx="32" cy="32" r="30" fill="#2da44e"/><text x="32" y="38" text-anchor="middle" font-size="24" fill="#fff">🐙</text></svg></div>
+    </div>
+  </aside>
+
+  <main class="main-content">
+    <div class="section-header"><div class="section-title">Popular repositories</div><a class="section-link" href="#">Customize your pins</a></div>
+    <div class="repos-grid">
+      <div class="repo-card"><div class="repo-card-header"><div class="repo-icon"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.249.249 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z" fill="#656d76"></path></svg></div><a class="repo-name" href="#">pxl-engine</a><span class="repo-badge">Public</span></div><div class="repo-description">Tiny WebGL pixel art renderer with hot-reload</div><div class="repo-meta"><div class="repo-lang"><span class="lang-dot javascript"></span>JavaScript</div><div class="repo-stars"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z" fill="#656d76"></path></svg>47</div></div></div>
+      <div class="repo-card"><div class="repo-card-header"><div class="repo-icon"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.249.249 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z" fill="#656d76"></path></svg></div><a class="repo-name" href="#">synth-lab</a><span class="repo-badge">Public</span></div><div class="repo-description">Browser-based modular synthesizer with MIDI support</div><div class="repo-meta"><div class="repo-lang"><span class="lang-dot javascript"></span>JavaScript</div></div></div>
+      <div class="repo-card"><div class="repo-card-header"><div class="repo-icon"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.249.249 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z" fill="#656d76"></path></svg></div><a class="repo-name" href="#">terracotta</a><span class="repo-badge">Public</span></div><div class="repo-description">Rust CLI for scaffolding full-stack projects</div><div class="repo-meta"><div class="repo-lang"><span class="lang-dot javascript"></span>JavaScript</div></div></div>
+      <div class="repo-card"><div class="repo-card-header"><div class="repo-icon"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.249.249 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z" fill="#656d76"></path></svg></div><a class="repo-name" href="#">ghost-theme</a><span class="repo-badge">Public</span></div><div class="repo-description">Minimal dark theme for Ghost blogs</div><div class="repo-meta"><div class="repo-lang"><span class="lang-dot html"></span>HTML</div></div></div>
+    </div>
+
+    <div class="contribution-section">
+      <div class="contribution-header">
+        <div class="contribution-count">2,358 contributions in the last year</div>
+        <div class="contribution-controls"><button class="contribution-settings-btn">Contribution settings <svg width="12" height="12" viewBox="0 0 16 16" fill="#656d76"><path d="m4.427 7.427 3.396 3.396a.25.25 0 0 0 .354 0l3.396-3.396A.25.25 0 0 0 11.396 7H4.604a.25.25 0 0 0-.177.427Z"></path></svg></button></div>
+      </div>
+      <div class="graph-wrapper">
+        <div class="graph-perspective"><div class="graph-container" id="graph-container"></div></div>
+        <div class="year-sidebar"><button class="year-btn active">2026</button><button class="year-btn">2025</button></div>
+      </div>
+    </div>
+    <div class="activity-section"><h2 class="activity-heading">Contribution activity</h2></div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script>
+(function(){
+  // ===== DATA (2,358 contributions dispersed across the year) =====
+  var WEEKS=53, DAYS=7, seed=42;
+  function sr(){ seed=(seed*16807)%2147483647; return(seed-1)/2147483646; }
+
+  // First pass: assign raw contribution counts per day
+  var raw=[], total=0;
+  for(var w=0;w<WEEKS;w++){var wk=[];for(var d=0;d<DAYS;d++){
+    var isEmpty=(w===0&&d<3)||(w===WEEKS-1&&d>4);
+    if(isEmpty){ wk.push(-1); continue; }
+    // Base activity varies by period — busier in recent months
+    var base=2;
+    if(w<10) base=3;                    // Mar-May: moderate
+    else if(w<20) base=5;               // May-Jul: active
+    else if(w<30) base=8;               // Jul-Sep: very active
+    else if(w<40) base=10;              // Sep-Nov: peak
+    else if(w<48) base=7;               // Nov-Jan: active
+    else base=4;                        // Jan-Feb: moderate
+    // Weekend dip
+    if(d===0||d===6) base=Math.ceil(base*0.4);
+    // Random variance
+    var count=Math.max(0,Math.round(base + (sr()-0.3)*base*1.5));
+    total+=count;
+    wk.push(count);
+  }raw.push(wk);}
+
+  // Scale to hit exactly 2358
+  var scale=2358/total;
+  var scaledTotal=0;
+  for(var w=0;w<WEEKS;w++)for(var d=0;d<DAYS;d++){
+    if(raw[w][d]===-1) continue;
+    raw[w][d]=Math.round(raw[w][d]*scale);
+    scaledTotal+=raw[w][d];
+  }
+
+  // Convert counts to levels (0-4)
+  var data=[];
+  for(var w=0;w<WEEKS;w++){var wk=[];for(var d=0;d<DAYS;d++){
+    var c=raw[w][d];
+    if(c===-1){ wk.push(-1); continue; }
+    var lv=0;
+    if(c>=1) lv=1;
+    if(c>=4) lv=2;
+    if(c>=8) lv=3;
+    if(c>=12) lv=4;
+    wk.push(lv);
+  }data.push(wk);}
+
+  // ===== BUILD 2D HTML =====
+  var months=['Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb'];
+  var dayLabels=['','Mon','','Wed','','Fri',''];
+  var gc=document.getElementById('graph-container');
+  // Calculate cell size to fill container width
+  var containerW = gc.getBoundingClientRect().width - 32; // minus padding
+  var labelW = 32; // day labels + gap
+  var gridW = containerW - labelW;
+  var GAP = 3;
+  var CELL_SIZE = Math.floor((gridW - GAP * (WEEKS - 1)) / WEEKS);
+  var COL_W = CELL_SIZE + GAP;
+
+  gc.style.setProperty('--cell', CELL_SIZE + 'px');
+
+  var mw=[5,4,4,5,4,4,5,4,5,4,4,5];
+  var h='<div class="graph-months">';
+  for(var m=0;m<months.length;m++) h+='<span class="graph-month-label" style="width:'+(mw[m]*COL_W)+'px">'+months[m]+'</span>';
+  h+='</div><div class="graph-grid-wrapper"><div class="graph-day-labels">';
+  for(var d=0;d<DAYS;d++) h+='<div class="graph-day-label'+(dayLabels[d]?'':' hidden')+'">'+dayLabels[d]+'</div>';
+  h+='</div><div class="graph-grid">';
+  for(var w=0;w<WEEKS;w++){h+='<div class="graph-week">';for(var d=0;d<DAYS;d++){
+    if(data[w][d]===-1) h+='<div class="graph-cell empty"></div>';
+    else{
+      var lv=data[w][d];
+      h+='<div class="graph-cell" data-level="'+lv+'" style="position:relative">';
+      if(lv>0) h+='<div class="bar-bottom"></div>';
+      h+='</div>';
+    }
+  }h+='</div>';}
+  h+='</div></div>';
+  h+='<div class="graph-footer"><a href="#">Learn how we count contributions</a><div class="graph-legend">Less ';
+  ['--cal-0','--cal-1','--cal-2','--cal-3','--cal-4'].forEach(function(c){h+='<div class="legend-cell" style="background:var('+c+')"></div>';});
+  h+=' More</div></div>';
+  gc.insertAdjacentHTML('afterbegin',h);
+
+  // ===== INLINE 3D TOGGLE =====
+  var graphMonths = gc.querySelector('.graph-months');
+  var graphDayLabels = gc.querySelector('.graph-day-labels');
+  var graphFooter = gc.querySelector('.graph-footer');
+  var cells = gc.querySelectorAll('.graph-cell:not(.empty)');
+
+  // How far each level pops out in Z (pixels)
+  var popZ = [0, 12, 28, 50, 80];
+  // 3D face = same as 2D colors; sides/bottom slightly darker shades
+  var darkBg =     ['#ebedf0','#9be9a8','#40c463','#30a14e','#216e39']; // front face = 2D colors
+  var darkSideCol= ['#d8dae0','#7ed492','#35a854','#278840','#1a5c2f']; // left/right (slightly darker)
+  var darkBot =    ['#cdd0d6','#6cc47f','#2d9148','#1f7535','#144d26']; // bottom/top (darkest)
+  var lightBg =    ['#ebedf0','#9be9a8','#40c463','#30a14e','#216e39'];
+  var isIso = false;
+
+  // Pre-cache per-cell data for fast animation
+  var cellData = [];
+  cells.forEach(function(el){
+    var lv = parseInt(el.dataset.level)||0;
+    var pz = popZ[lv];
+    var bot = el.querySelector('.bar-bottom');
+    if(bot) bot.style.background = darkBot[lv];
+    cellData.push({el:el, lv:lv, pz:pz, bot:bot});
+  });
+
+  gc.addEventListener('click', function(){
+    if(isIso){
+      // ===== FLATTEN =====
+      gsap.to(gc, { rotateX:0, duration:1.0, ease:'expo.inOut', onUpdate:function(){
+        if(this.progress() > 0.3 && !gc._reset){
+          gc._reset = true;
+          cellData.forEach(function(c){
+            gsap.set(c.el, { z:0, background:lightBg[c.lv], borderRadius:2, outline:'1px solid rgba(27,31,36,0.06)' });
+            if(c.bot) gsap.set(c.bot, { height:0 });
+          });
+        }
+      }, onComplete:function(){ gc._reset = false; }});
+    } else {
+      // ===== TILT + POP =====
+      cellData.forEach(function(c){
+        gsap.set(c.el, { z:c.pz, background:darkBg[c.lv], borderRadius:1, outline:'none' });
+        if(c.bot) gsap.set(c.bot, { height:c.pz });
+      });
+      gsap.fromTo(gc, { rotateX:0 }, { rotateX:55, duration:1.4, ease:'expo.out' });
+    }
+    isIso=!isIso;
+  });
+
+})();
+</script>
+</body>
+</html>
