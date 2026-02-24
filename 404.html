@@ -275,8 +275,19 @@
     -viewSize * aspect / 2, viewSize * aspect / 2,
     viewSize / 2, -viewSize / 2, -100, 200
   );
-  camera.position.set(40, 40, 40);
+  // Start top-down — camera directly above, grid aligned to screen
+  camera.up.set(0, 0, -1);
+  camera.position.set(0, 80, 0.001);
   camera.lookAt(0, 0, 0);
+
+  // Camera transition state
+  var cameraTransitioned = false;
+  var cameraProgress = 0; // 0 = top-down, 1 = isometric
+  var pageLoadTime = performance.now();
+  var ISO_POS = new THREE.Vector3(40, 40, 40);
+  var TOP_POS = new THREE.Vector3(0, 80, 0.001);
+  var ISO_UP = new THREE.Vector3(0, 1, 0);
+  var TOP_UP = new THREE.Vector3(0, 0, -1);
 
   var renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setSize(W, H);
@@ -327,11 +338,10 @@
     var textCol = col - PAD;
     var textRow = row - PAD;
 
-    currentHeights[i] = 0;
-
     if (textCol >= 0 && textCol < TEXT_COLS && textRow >= 0 && textRow < TEXT_ROWS) {
       if (textBitmap[textRow][textCol]) {
         isTextCube[i] = 1;
+        currentHeights[i] = TEXT_HEIGHT;
         targetHeights[i] = TEXT_HEIGHT;
         // Stagger from center outward
         var cx = TEXT_COLS / 2;
@@ -340,11 +350,13 @@
         cubePhases[i] = dist * 0.08;
       } else {
         isTextCube[i] = 0;
+        currentHeights[i] = BASE_HEIGHT;
         targetHeights[i] = BASE_HEIGHT;
         cubePhases[i] = 0;
       }
     } else {
       isTextCube[i] = 0;
+      currentHeights[i] = BASE_HEIGHT;
       targetHeights[i] = BASE_HEIGHT;
       cubePhases[i] = 0;
     }
@@ -378,6 +390,11 @@
   container.addEventListener('mousemove', function(e) {
     mouseNDC.x = (e.clientX / W) * 2 - 1;
     mouseNDC.y = -(e.clientY / H) * 2 + 1;
+
+    // Trigger camera transition on first mouse interaction (after 1s delay so user sees top-down)
+    if (!cameraTransitioned && (performance.now() - pageLoadTime) > 1000) {
+      cameraTransitioned = true;
+    }
 
     raycaster.setFromCamera(mouseNDC, camera);
     raycaster.ray.intersectPlane(groundPlane, planeIntersect);
@@ -476,6 +493,15 @@
 
     entranceProgress = Math.min(t / ENTRANCE_DURATION, 1.0);
 
+    // --- CAMERA TRANSITION ---
+    if (cameraTransitioned && cameraProgress < 1) {
+      cameraProgress = Math.min(cameraProgress + dt * 0.5, 1); // ~2s transition
+      var ease = cameraProgress * cameraProgress * (3 - 2 * cameraProgress); // smoothstep
+      camera.position.lerpVectors(TOP_POS, ISO_POS, ease);
+      camera.up.copy(TOP_UP).lerp(ISO_UP, ease).normalize();
+      camera.lookAt(0, 0, 0);
+    }
+
     // --- GAME TIMER ---
     if (gameStarted && !gameComplete) {
       gameTimer += dt;
@@ -504,7 +530,10 @@
       // Base target
       var hoverInfluence = 0;
       if (isTextCube[i]) {
-        if (locked[i]) {
+        if (!cameraTransitioned || cameraProgress < 1) {
+          // Top-down phase: text cubes stay at full height (flat colored squares from above)
+          target = TEXT_HEIGHT;
+        } else if (locked[i]) {
           // Locked — stay at full height
           target = TEXT_HEIGHT;
         } else {
@@ -525,14 +554,14 @@
       var speed = target > currentHeights[i] ? 0.14 : 0.025;
       currentHeights[i] += (target - currentHeights[i]) * speed;
 
-      // Start game on first hover near text cubes
-      if (isTextCube[i] && !gameStarted && !gameComplete && hoverInfluence > 0.1) {
+      // Start game on first hover near text cubes (only after camera transition)
+      if (isTextCube[i] && !gameStarted && !gameComplete && cameraProgress >= 1 && hoverInfluence > 0.1) {
         gameStarted = true;
         hudEl.classList.add('visible');
       }
 
       // Lock check — only if rising (target is near full height via hover)
-      if (isTextCube[i] && !locked[i] && hoverInfluence > 0.8 && currentHeights[i] >= LOCK_THRESHOLD) {
+      if (isTextCube[i] && !locked[i] && cameraProgress >= 1 && hoverInfluence > 0.8 && currentHeights[i] >= LOCK_THRESHOLD) {
         locked[i] = 1;
         flashTime[i] = t;
         currentHeights[i] = TEXT_HEIGHT;
